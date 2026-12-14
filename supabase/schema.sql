@@ -139,8 +139,9 @@ create policy "riders clear" on public.reports for delete to authenticated using
 insert into storage.buckets (id, name, public, file_size_limit)
 values ('media', 'media', true, 52428800)
 on conflict (id) do nothing;
-create policy "media is public" on storage.objects for select using (bucket_id = 'media');
 create policy "upload to my folder" on storage.objects for insert to authenticated
   with check (bucket_id = 'media' and (storage.foldername(name))[1] = auth.uid()::text);
 create policy "delete my files" on storage.objects for delete to authenticated
   using (bucket_id = 'media' and owner = auth.uid());
+
+revoke execute on function public.handle_new_user() from public, anon, authenticated;
