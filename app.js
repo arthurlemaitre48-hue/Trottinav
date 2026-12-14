@@ -582,7 +582,7 @@ async function loadRides(){
   if(!sb){$('#rwhere').textContent='';box.innerHTML=NOSRV();return}
   if(!RIDES.length)box.innerHTML='<div class="empty"><p>Loading ride-outs…</p></div>';
   const since=new Date(Date.now()-3*3600e3).toISOString();
-  const {data,error}=await sb.from('rides').select('*,host:profiles(id,username,display_name,avatar_url),ride_members(user_id)').gte('starts_at',since).order('starts_at',{ascending:true}).limit(300);
+  const {data,error}=await sb.from('rides').select('*,host:profiles!rides_host_fkey(id,username,display_name,avatar_url),ride_members(user_id)').gte('starts_at',since).order('starts_at',{ascending:true}).limit(300);
   if(error){box.innerHTML=emptyHTML('Couldn\'t load ride-outs','Check your connection and try again.');return}
   RIDES=data||[];renderRides();
 }
@@ -659,7 +659,7 @@ async function loadFeed(){
   const empty=h=>{box.innerHTML=`<div class="vempty">${h}</div>`};
   if(!sb){empty(NOSRV());return}
   empty('<div class="empty"><p>Loading videos…</p></div>');
-  let q=sb.from('videos').select('id,url,caption,created_at,user_id,profiles(id,username,display_name,avatar_url),likes(count)').order('created_at',{ascending:false}).limit(40);
+  let q=sb.from('videos').select('id,url,caption,created_at,user_id,profiles!videos_user_id_fkey(id,username,display_name,avatar_url),likes(count)').order('created_at',{ascending:false}).limit(40);
   if(feedMode==='following'){
     if(!ME){empty(NEEDACC('follow riders and see their videos'));return}
     if(!FOLLOWING.size){empty(emptyHTML('You don\'t follow anyone yet','Follow riders from For you to see their videos here.'));return}
