@@ -5,6 +5,23 @@ const $=(s,r=document)=>r.querySelector(s);
 const $$=(s,r=document)=>Array.from(r.querySelectorAll(s));
 const LS={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ---------- language (English / French) ---------- */
+const LANG=LS.get('tn_lang',null)||(String(navigator.language||'').toLowerCase().startsWith('fr')?'fr':'en');
+const FRL=LANG==='fr',L=(en,fr)=>FRL?fr:en,LOC=FRL?'fr-BE':'en-GB';
+document.documentElement.lang=LANG;
+const FR={"Map": "Carte", "Ride-outs": "Sorties", "Videos": "Vidéos", "Profile": "Profil", "Where to?": "Où vas-tu ?", "Search a destination": "Chercher une destination", "Settings": "Réglages", "Switch 2D or 3D": "Passer en 2D ou 3D", "Follow my position": "Suivre ma position", "Follow the route": "Suis l’itinéraire", "Still there": "Toujours là", "Gone": "Plus là", "Speed limit": "Limite de vitesse", "Speed details": "Détails de la vitesse", "Report police here": "Signaler la police ici", "Report something": "Signaler", "Create": "Créer", "Search a city or place": "Chercher une ville ou un lieu", "Search ride-outs by place": "Chercher des sorties par lieu", "Near me": "Près de moi", "Everywhere": "Partout", "For you": "Pour toi", "Post a video": "Publier une vidéo", "Find riders by username": "Trouver des riders par pseudo", "Find riders": "Trouver des riders", "Main": "Principal", "Chat": "Discussion", "Rider profile": "Profil du rider", "Community not connected yet": "Communauté pas encore connectée", "Accounts, videos, messages and ride-outs need the shared server. Maps, speed and routes already work.": "Les comptes, vidéos, messages et sorties ont besoin du serveur partagé. La carte, la vitesse et les itinéraires marchent déjà.", "Join TrottiNav": "Rejoins TrottiNav", "Create a free account to follow riders and see their videos.": "Crée un compte gratuit pour suivre des riders et voir leurs vidéos.", "Create a free account to add friends and message them.": "Crée un compte gratuit pour ajouter des amis et leur écrire.", "Create a free account to get your own profile, post videos and chat.": "Crée un compte gratuit pour avoir ton profil, publier des vidéos et discuter.", "Sign in or create account": "Se connecter ou créer un compte", "The community server isn't connected yet.": "Le serveur de la communauté n’est pas encore connecté.", "Create your account": "Crée ton compte", "Welcome back": "Bon retour", "Post your rides, message friends and join ride-outs.": "Publie tes rides, écris à tes amis et rejoins des sorties.", "Sign in to TrottiNav.": "Connecte-toi à TrottiNav.", "Username": "Pseudo", "e.g. arthur.rides": "ex. arthur.rides", "Email": "E-mail", "Password": "Mot de passe", "At least 6 characters": "Au moins 6 caractères", "Create account": "Créer le compte", "Sign in": "Se connecter", "I already have an account": "J’ai déjà un compte", "Create a new account": "Créer un nouveau compte", "Not now": "Plus tard", "Enter a valid email.": "Entre un e-mail valide.", "Password needs at least 6 characters.": "Le mot de passe doit faire au moins 6 caractères.", "Username: 3 to 20 letters, numbers, dots or underscores.": "Pseudo : 3 à 20 lettres, chiffres, points ou tirets bas.", "That username is taken.": "Ce pseudo est déjà pris.", "Account created. Confirm it from the email we sent you, then sign in.": "Compte créé. Confirme-le avec l’e-mail reçu, puis connecte-toi.", "Wrong email or password.": "E-mail ou mot de passe incorrect.", "Something went wrong. Try again.": "Un problème est survenu. Réessaie.", "Map is not loading. Check your connection.": "La carte ne charge pas. Vérifie ta connexion.", "Map unavailable": "Carte indisponible", "Check your internet connection, then reopen TrottiNav.": "Vérifie ta connexion internet, puis rouvre TrottiNav.", "Location is not available on this device.": "La localisation n’est pas disponible sur cet appareil.", "Allow location access so TrottiNav can show your speed.": "Autorise la localisation pour que TrottiNav affiche ta vitesse.", "Waiting for GPS…": "En attente du GPS…", "Waiting for GPS": "En attente du GPS", "Speed": "Vitesse", "GPS updates": "Mises à jour GPS", "Accuracy": "Précision", "Last update": "Dernière mise à jour", "Satellite speed": "Vitesse satellite", "Calculated from position": "Calculée depuis la position", "Phones receive a new satellite reading about once per second. No phone can go faster, Waze included. For the most accurate speed, ride outside with a clear view of the sky and keep the screen on.": "Les téléphones reçoivent une nouvelle mesure satellite environ une fois par seconde. Aucun téléphone ne va plus vite, Waze compris. Pour la vitesse la plus précise, roule dehors avec le ciel bien dégagé et garde l’écran allumé.", "Searching…": "Recherche…", "Search isn't reachable right now. Check your connection.": "La recherche ne répond pas. Vérifie ta connexion.", "No places found": "Aucun lieu trouvé", "Report on the road": "Signaler sur la route", "The report is placed where you are now. Other riders see it on their map.": "Le signalement est placé là où tu es. Les autres riders le voient sur leur carte.", "Report not sent. Try again.": "Signalement non envoyé. Réessaie.", "Thanks, confirmed.": "Merci, confirmé.", "Removed. Thanks!": "Retiré. Merci !", "Finding a scooter route…": "Recherche d’un itinéraire trottinette…", "Couldn't find a route. Try again.": "Aucun itinéraire trouvé. Réessaie.", "Rerouting…": "Nouvel itinéraire…", "Search a destination first, then start the demo.": "Cherche d’abord une destination, puis lance la démo.", "Demo ride started (simulated GPS).": "Ride démo lancé (GPS simulé).", "Stop": "Arrêter", "Start": "Démarrer", "Close": "Fermer", "Loading ride-outs…": "Chargement des sorties…", "Couldn't load ride-outs": "Impossible de charger les sorties", "Check your connection and try again.": "Vérifie ta connexion et réessaie.", "No ride-outs here yet": "Pas encore de sortie ici", "Create one and invite your friends.": "Crées-en une et invite tes amis.", "Create a ride-out": "Créer une sortie", "Join": "Rejoindre", "Going": "J’y vais", "Route there": "Y aller", "Cancel ride-out": "Annuler la sortie", "Title": "Titre", "Sunday city ride": "Ride du dimanche en ville", "Time": "Heure", "Address or place": "Adresse ou lieu", "Use my location": "Utiliser ma position", "Pace": "Rythme", "Chill": "Cool", "Fast": "Rapide", "Details": "Détails", "Route, stops, what to bring": "Parcours, pauses, quoi prendre", "Give your ride-out a title.": "Donne un titre à ta sortie.", "Add a meeting point.": "Ajoute un point de rendez-vous.", "Search isn't reachable right now. Try again.": "La recherche ne répond pas. Réessaie.", "Meeting point not found. Try another address.": "Point de rendez-vous introuvable. Essaie une autre adresse.", "Check the date and time.": "Vérifie la date et l’heure.", "Could not create the ride-out.": "Impossible de créer la sortie.", "Ride-out created": "Sortie créée", "Search isn't reachable right now.": "La recherche ne répond pas.", "Place not found.": "Lieu introuvable.", "You're going!": "Tu y vas !", "Meeting point": "Point de rendez-vous", "Cancel this ride-out?": "Annuler cette sortie ?", "It will be removed for everyone who joined.": "Elle sera supprimée pour tous les participants.", "Keep it": "La garder", "Couldn't cancel it.": "Impossible de l’annuler.", "Ride-out cancelled": "Sortie annulée", "Loading videos…": "Chargement des vidéos…", "You don't follow anyone yet": "Tu ne suis encore personne", "Follow riders from For you to see their videos here.": "Suis des riders depuis Pour toi pour voir leurs vidéos ici.", "Couldn't load videos": "Impossible de charger les vidéos", "No videos yet": "Pas encore de vidéo", "Be the first to post a ride.": "Sois le premier à publier un ride.", "Open profile": "Ouvrir le profil", "Like": "J’aime", "Follow": "Suivre", "Share": "Partager", "Choose a video": "Choisir une vidéo", "From your phone · up to 50 MB": "Depuis ton téléphone · 50 Mo max", "Caption": "Légende", "Where did you ride?": "Où as-tu roulé ?", "Post": "Publier", "Uploading…": "Envoi…", "Video posted": "Vidéo publiée", "That video is over 50 MB. Pick a shorter clip.": "Cette vidéo dépasse 50 Mo. Choisis un clip plus court.", "Link copied": "Lien copié", "Couldn't follow. Try again.": "Impossible de suivre. Réessaie.", "Loading…": "Chargement…", "Chats": "Discussions", "Search a username above to add friends.": "Cherche un pseudo au-dessus pour ajouter des amis.", "No chats yet. Tap a contact to start one.": "Pas encore de discussion. Touche un contact pour commencer.", "Add": "Ajouter", "No riders found with that name.": "Aucun rider trouvé avec ce nom.", "Back": "Retour", "Send": "Envoyer", "Say hi to start the chat.": "Dis bonjour pour lancer la discussion.", "Message not sent. Check your connection.": "Message non envoyé. Vérifie ta connexion.", "Followers": "Abonnés", "Edit profile": "Modifier le profil", "Video": "Vidéo", "Share TrottiNav": "Partager TrottiNav", "Your videos will show here.": "Tes vidéos apparaîtront ici.", "No videos yet.": "Pas encore de vidéo.", "Rider not found": "Rider introuvable", "This account may have been deleted.": "Ce compte a peut-être été supprimé.", "Play video": "Lire la vidéo", "Change photo": "Changer la photo", "Name": "Nom", "My scooter": "Ma trottinette", "e.g. Xiaomi 4 Pro": "ex. Xiaomi 4 Pro", "Profile wallpaper": "Fond du profil", "App color": "Couleur de l’app", "Wallpaper color": "Couleur du fond", "Upload a wallpaper photo": "Importer une photo de fond", "Save": "Enregistrer", "Saving…": "Enregistrement…", "Profile saved": "Profil enregistré", "Could not save.": "Impossible d’enregistrer.", "Routes": "Itinéraires", "Route style": "Type d’itinéraire", "Fastest": "Le plus rapide", "Balanced": "Équilibré", "Safest": "Le plus sûr", "Keep away from reports by": "Rester à distance des signalements de", "Avoid on my routes": "Éviter sur mes trajets", "Install on my home screen": "Installer sur mon écran d’accueil", "Share TrottiNav with friends": "Partager TrottiNav avec des amis", "Test with a demo ride": "Tester avec un ride démo", "Sign out": "Se déconnecter", "Signed out": "Déconnecté", "Language": "Langue", "TrottiNav 2.0 · Map data © OpenStreetMap contributors": "TrottiNav 2.0 · Données cartographiques © contributeurs OpenStreetMap"};
+const tr=s=>{if(!FRL)return s;s=String(s);const k=s.trim();return FR[k]!=null?s.replace(k,FR[k]):s};
+const SKIP='.bub,.vinfo,.rdesc,.pbio,.pname,.puser,.cwho,.crow,.rcard h3,#mcard h3,.row .t,#res,textarea';
+function trText(n){const p=n.parentElement;if(!p||p.closest(SKIP))return;const v=n.nodeValue,k=v.trim();if(k&&FR[k]!=null)n.nodeValue=v.replace(k,FR[k])}
+function trNode(r){
+  if(!FRL||!r)return;
+  if(r.nodeType===3){trText(r);return}
+  if(r.nodeType!==1)return;
+  const w=document.createTreeWalker(r,NodeFilter.SHOW_TEXT);let n;while((n=w.nextNode()))trText(n);
+  [r,...r.querySelectorAll('[placeholder],[aria-label]')].forEach(el=>{if(!el.getAttribute)return;['placeholder','aria-label'].forEach(a=>{const v=el.getAttribute(a);if(v&&FR[v]!=null)el.setAttribute(a,FR[v])})});
+}
+if(FRL){trNode(document.body);new MutationObserver(ms=>{for(const m of ms){if(m.type==='characterData')trText(m.target);else m.addedNodes.forEach(trNode)}}).observe(document.body,{childList:true,subtree:true,characterData:true})}
 const CFG=window.TN_CONFIG||{};
 const sb=(CFG.supabaseUrl&&CFG.supabaseKey&&window.supabase&&window.supabase.createClient)?window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseKey):null;
 let ME=null,TAB='map',FOLLOWING=new Set();
@@ -49,6 +66,7 @@ const TYPES={
 const ricon=t=>`<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${TYPES[t].i}"/></svg>`;
 $('#polb').innerHTML=ricon('police');
 const LEVELS={chill:'Chill pace',normal:'Normal pace',fast:'Fast pace'};
+if(FRL){const n={jam:'Bouchon',works:'Travaux',hazard:'Danger',closed:'Route fermée'};for(const k in n)TYPES[k].n=n[k];Object.assign(LEVELS,{chill:'Rythme cool',normal:'Rythme normal',fast:'Rythme rapide'})}
 
 /* ---------- settings ---------- */
 const DEF={avoid:{police:true,jam:true,works:true,hazard:true,crash:true,closed:true},radius:80,profile:'fastbike'};
@@ -66,12 +84,13 @@ const fmtD=m=>m<1000?Math.max(0,Math.round(m/10)*10)+' m':(m/1000).toFixed(m<100
 const fmtT=s=>{const m=Math.max(1,Math.round(s/60));return m<60?m+' min':Math.floor(m/60)+' h '+(m%60)+' min'};
 const clock=sec=>{const d=new Date(Date.now()+sec*1000);return pad2(d.getHours())+':'+pad2(d.getMinutes())};
 const fmtHM=d=>pad2(d.getHours())+':'+pad2(d.getMinutes());
-const fmtDay=d=>d.toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'});
-const ago=t=>{const s=(Date.now()-t)/1000;return s<60?'now':s<3600?Math.floor(s/60)+' min':s<86400?Math.floor(s/3600)+' h':Math.floor(s/86400)+' d'};
+const fmtDay=d=>d.toLocaleDateString(LOC,{weekday:'short',day:'numeric',month:'short'});
+const ago=t=>{const s=(Date.now()-t)/1000;return s<60?L('now','à l’instant'):s<3600?Math.floor(s/60)+' min':s<86400?Math.floor(s/3600)+' h':Math.floor(s/86400)+L(' d',' j')};
+const reported=t=>{const s=(Date.now()-t)/1000;return s<60?L('Reported just now','Signalé à l’instant'):L('Reported '+ago(t)+' ago','Signalé il y a '+ago(t))};
 const safeColor=c=>/^#[0-9a-f]{6}$/i.test(c||'')?c:'#1A73E8';
 const vibrate=p=>{try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}};
 let tt;
-function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2800)}
+function toast(m){const t=$('#toast');t.textContent=tr(m);t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2800)}
 function av(p,size){const s=`width:${size}px;height:${size}px;font-size:${Math.round(size*.4)}px`;if(p&&p.avatar_url)return `<img class="av" src="${esc(p.avatar_url)}" alt="" style="${s}" loading="lazy">`;const n=((p&&(p.display_name||p.username))||'?').trim().charAt(0)||'?';return `<span class="av" style="${s}">${esc(n.toUpperCase())}</span>`}
 const nameOf=p=>p?(p.display_name||p.username||'Rider'):'Rider';
 function emptyHTML(t,p,btn){return `<div class="empty"><h3>${t}</h3><p>${p}</p>${btn||''}</div>`}
@@ -154,7 +173,7 @@ async function authSubmit(e){
       if(s.error)throw new Error(/invalid/i.test(s.error.message)?'Wrong email or password.':s.error.message);
     }
     const {data}=await sb.auth.getSession();await setSession(data.session);
-    toast('Welcome, '+nameOf(ME));
+    toast(L('Welcome, ','Bienvenue, ')+nameOf(ME));
   }catch(x){err.textContent=x.message||'Something went wrong. Try again.'}
   b.disabled=false;
 }
@@ -185,8 +204,8 @@ if(window.maplibregl){
   map=new maplibregl.Map({container:'map',style:'https://tiles.openfreemap.org/styles/liberty',center:LS.get('tn_last',[4.3528,50.8466]),zoom:15.5,pitch:S.p3d?45:0,maxPitch:65,attributionControl:false,fadeDuration:0,antialias:false,pixelRatio:Math.min(window.devicePixelRatio||1,2)});
   map.addControl(new maplibregl.AttributionControl({compact:true}),'bottom-right');
   map.on('load',()=>{
-    const L=map.getStyle().layers;
-    BLD=L.filter(l=>l.type==='fill-extrusion').map(l=>l.id);
+    const lays=map.getStyle().layers;
+    BLD=lays.filter(l=>l.type==='fill-extrusion').map(l=>l.id);
     if(!BLD.length){try{map.addLayer({id:'b3d',type:'fill-extrusion',source:'openmaptiles','source-layer':'building',minzoom:14.5,paint:{'fill-extrusion-color':'#dde1e6','fill-extrusion-height':['coalesce',['get','render_height'],8],'fill-extrusion-base':['coalesce',['get','render_min_height'],0],'fill-extrusion-opacity':.9}});BLD=['b3d']}catch(e){}}
     map.addSource('zones',{type:'geojson',data:EMPTY});
     map.addLayer({id:'zones',type:'fill',source:'zones',paint:{'fill-color':['get','c'],'fill-opacity':.14}});
@@ -214,9 +233,9 @@ if(map){const el=document.createElement('div');el.className='me';el.innerHTML=SC
 /* long-press or right-click a spot to route there */
 let lp;
 if(map){
-  map.on('touchstart',e=>{clearTimeout(lp);if(S.nav||!e.originalEvent||e.originalEvent.touches.length!==1)return;const ll=e.lngLat;lp=setTimeout(()=>setDest({name:'Dropped pin',sub:'',ll:[ll.lng,ll.lat]}),650)});
+  map.on('touchstart',e=>{clearTimeout(lp);if(S.nav||!e.originalEvent||e.originalEvent.touches.length!==1)return;const ll=e.lngLat;lp=setTimeout(()=>setDest({name:L('Dropped pin','Point choisi'),sub:'',ll:[ll.lng,ll.lat]}),650)});
   ['touchend','touchmove','dragstart','zoomstart'].forEach(ev=>map.on(ev,()=>clearTimeout(lp)));
-  map.on('contextmenu',e=>{if(!S.nav)setDest({name:'Dropped pin',sub:'',ll:[e.lngLat.lng,e.lngLat.lat]})});
+  map.on('contextmenu',e=>{if(!S.nav)setDest({name:L('Dropped pin','Point choisi'),sub:'',ll:[e.lngLat.lng,e.lngLat.lat]})});
 }
 
 /* ---------- GPS: always on, Waze-style speed ---------- */
@@ -296,11 +315,11 @@ let wakeBusy=false;
 async function wake(){if(wakeBusy||S.wake||!navigator.wakeLock||document.visibilityState!=='visible')return;wakeBusy=true;try{S.wake=await navigator.wakeLock.request('screen');S.wake.addEventListener('release',()=>{S.wake=null})}catch(e){}wakeBusy=false}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){if(S.nav)wake();kick()}});
 function hud(){
-  const k=S.speed*3.6,L=S.lim,over=!!L&&k>L+2;
+  const k=S.speed*3.6,lim=S.lim,over=!!lim&&k>lim+2;
   $('#spv').textContent=Math.round(k);
   $('#speed').classList.toggle('over',over);
-  const lv=$('#limv');lv.textContent=L||'';lv.classList.toggle('hide',!L);
-  const g=$('#gpsw');g.textContent='Weak GPS ± '+Math.round(Math.min(S.acc,999))+' m';g.classList.toggle('hide',!S.pos||S.acc<=25);
+  const lv=$('#limv');lv.textContent=lim||'';lv.classList.toggle('hide',!lim);
+  const g=$('#gpsw');g.textContent=L('Weak GPS','GPS faible')+' ± '+Math.round(Math.min(S.acc,999))+' m';g.classList.toggle('hide',!S.pos||S.acc<=25);
   if(over&&!S.over)vibrate([250,100,250]);
   S.over=over;
   if(S.nav||S.speed>1.7)wake();
@@ -317,9 +336,9 @@ function speedInfo(){
     const n=(S.fixes||[]).filter(x=>Date.now()-x<10000).length;
     $('#sd-v').textContent=(S.speed*3.6).toFixed(1);
     $('#sd-src').textContent=!S.pos?'Waiting for GPS':S.src==='sat'?'Satellite speed':'Calculated from position';
-    $('#sd-hz').textContent=n>1?(n/10).toFixed(1)+' per second':'–';
+    $('#sd-hz').textContent=n>1?(n/10).toFixed(1)+L(' per second',' par seconde'):'–';
     $('#sd-acc').textContent=S.pos?'± '+Math.round(S.acc)+' m':'–';
-    $('#sd-age').textContent=S.lastFix?((Date.now()-S.lastFix)/1000).toFixed(1)+' s ago':'–';
+    $('#sd-age').textContent=S.lastFix?(a=>L(a+' s ago','il y a '+a+' s'))(((Date.now()-S.lastFix)/1000).toFixed(1)):'–';
   };
   clearInterval(sdTimer);sdTimer=setInterval(up,200);up();
 }
@@ -416,7 +435,7 @@ async function addReport(type){
   if(sb){const {data,error}=await sb.from('reports').insert(r).select().single();if(error){toast('Report not sent. Try again.');return}reports.push(normRep(data))}
   else{reports.push({...r,id:Date.now().toString(36),t:Date.now(),up:1});LS.set('tn_reports',reports)}
   const last=reports[reports.length-1];S.alerted.add(last.id);
-  renderReports();vibrate(60);toast(TYPES[type].n+' reported. Thanks!');
+  renderReports();vibrate(60);toast(TYPES[type].n+L(' reported. Thanks!',' signalé. Merci !'));
 }
 async function confirmRep(id,still){
   const r=reports.find(x=>x.id===id);if(!r)return;
@@ -433,7 +452,7 @@ async function confirmRep(id,still){
 let pinId=null;
 function openPin(id){
   const r=reports.find(x=>x.id===id);if(!r)return;pinId=id;
-  sheet(`<div class="eav"><span class="rgrid"><i style="background:${TYPES[r.type].c}">${ricon(r.type)}</i></span><div><h2 style="margin:0">${TYPES[r.type].n}</h2><p class="meta">Reported ${ago(r.t)} ago${r.up>1?' · '+r.up+' confirmations':''}${S.pos?' · '+fmtD(dist(S.pos,[r.lon,r.lat]))+' away':''}</p></div></div><div class="row2"><button class="btn pri full" data-act="pin:yes">Still there</button><button class="btn full" data-act="pin:no">Gone</button></div>`);
+  sheet(`<div class="eav"><span class="rgrid"><i style="background:${TYPES[r.type].c}">${ricon(r.type)}</i></span><div><h2 style="margin:0">${TYPES[r.type].n}</h2><p class="meta">${reported(r.t)}${r.up>1?' · '+r.up+' confirmations':''}${S.pos?' · '+(d=>L(d+' away','à '+d))(fmtD(dist(S.pos,[r.lon,r.lat]))):''}</p></div></div><div class="row2"><button class="btn pri full" data-act="pin:yes">Still there</button><button class="btn full" data-act="pin:no">Gone</button></div>`);
 }
 
 /* ---------- routing ---------- */
@@ -474,7 +493,7 @@ function findTurns(c,cum){
   }
   return out;
 }
-const turnText=a=>{const s=Math.abs(a),d=a>0?'right':'left';return s<60?'Keep '+d:s>135?'Sharp '+d:'Turn '+d};
+const turnText=a=>{const s=Math.abs(a),d=a>0?L('right','droite'):L('left','gauche');return s<60?L('Keep ','Serre à ')+d:s>135?L('Sharp ','Virage serré à ')+d:L('Turn ','Tourne à ')+d};
 function nearest(p,lo,hi){const c=S.route.coords;let bi=lo,bd=1e12;for(let i=lo;i<hi;i++){const d=dist(p,c[i]);if(d<bd){bd=d;bi=i}}return{i:bi,d:bd}}
 function buildRoute(coords,avoided){
   const cum=[0];for(let i=1;i<coords.length;i++)cum.push(cum[i-1]+dist(coords[i-1],coords[i]));
@@ -497,9 +516,9 @@ function nav(){
   if(dist(S.pos,r.coords[r.coords.length-1])<25){arrive();return}
   const t=r.turns.find(t=>t.at>done+3);
   if(t){$('#turn-a').style.transform=`rotate(${Math.max(-150,Math.min(150,t.a))}deg)`;$('#turn-d').textContent=fmtD(t.at-done);$('#turn-t').textContent=turnText(t.a)}
-  else{$('#turn-a').style.transform='none';$('#turn-d').textContent=fmtD(rem);$('#turn-t').textContent='Arrive at '+S.dest.name}
+  else{$('#turn-a').style.transform='none';$('#turn-d').textContent=fmtD(rem);$('#turn-t').textContent=L('Arrive at ','Arrivée : ')+S.dest.name}
   const secs=rem/(Math.max(S.speed*3.6,15)/3.6);
-  const e=$('#c-eta');if(e){e.textContent=fmtT(secs);$('#c-rem').textContent=fmtD(rem)+' · arrive '+clock(secs)}
+  const e=$('#c-eta');if(e){e.textContent=fmtT(secs);$('#c-rem').textContent=fmtD(rem)+L(' · arrive ',' · arrivée ')+clock(secs)}
   if(n.d>45&&S.acc<35)S.off++;else S.off=0;
   if(S.off>=3&&!S.demo&&Date.now()-S.lastReroute>20000){S.lastReroute=Date.now();S.off=0;toast('Rerouting…');findRoute(true)}
 }
@@ -518,8 +537,8 @@ let at;
 function showAlert(r,dd){
   S.alertId=r.id;
   $('#al-ic').style.background=TYPES[r.type].c;$('#al-ic').innerHTML=ricon(r.type);
-  $('#al-txt b').textContent=TYPES[r.type].n+' in '+fmtD(Math.max(0,dd));
-  $('#al-txt span').textContent='Reported '+ago(r.t)+' ago'+(r.up>1?' · '+r.up+' confirmations':'');
+  $('#al-txt b').textContent=TYPES[r.type].n+L(' in ',' à ')+fmtD(Math.max(0,dd));
+  $('#al-txt span').textContent=reported(r.t)+(r.up>1?' · '+r.up+' confirmations':'');
   $('#alert').classList.add('show');vibrate([180,90,180]);
   clearTimeout(at);at=setTimeout(()=>$('#alert').classList.remove('show'),9000);
 }
@@ -538,10 +557,10 @@ function stopNav(msg){
   clearRoute();
   if(map)map.easeTo({pitch:S.p3d?45:0,bearing:0,zoom:16,padding:{top:0,bottom:0,left:0,right:0},duration:700});
   S.cz=null;S.pad=0;setTimeout(kick,720);
-  if(t)toast(msg||`Ride: ${(t.d/1000).toFixed(1)} km · top speed ${Math.round(t.max)} km/h`);
+  if(t)toast(msg||L('Ride','Trajet')+`: ${(t.d/1000).toFixed(1)} km · `+L('top speed','vitesse max')+` ${Math.round(t.max)} km/h`);
   hud();
 }
-function arrive(){stopNav(S.trip?`You've arrived! ${(S.trip.d/1000).toFixed(1)} km · top speed ${Math.round(S.trip.max)} km/h`:'You\'ve arrived!')}
+function arrive(){const a=L('You\'ve arrived!','Tu es arrivé !');stopNav(S.trip?a+` ${(S.trip.d/1000).toFixed(1)} km · `+L('top speed','vitesse max')+` ${Math.round(S.trip.max)} km/h`:a)}
 
 /* demo ride: simulated GPS along the route, to test at home */
 function startDemo(){
@@ -568,8 +587,8 @@ function showCard(){
   if(S.nav&&r){
     c.innerHTML=`<div class="ncard"><div><b class="eta" id="c-eta">${fmtT(r.total/(20/3.6))}</b><small id="c-rem">${fmtD(r.total)}</small></div><button class="btn bad" data-act="stop">Stop</button></div>`;
   }else if(r&&S.dest){
-    const tags=(r.avoided?`<span class="tag">Avoiding ${r.avoided} report${r.avoided>1?'s':''}</span>`:'')+(r.onRoute?`<span class="tag w">${r.onRoute} report${r.onRoute>1?'s':''} on the way</span>`:'');
-    c.innerHTML=`<h3>${esc(S.dest.name)}</h3><p class="meta">${S.dest.sub?esc(S.dest.sub)+' · ':''}${fmtD(r.total)} by scooter</p><div class="eta2"><b>${fmtT(r.total/(20/3.6))}</b>${tags}</div><div class="row2"><button class="btn pri full" data-act="startnav">Start</button><button class="btn" data-act="cancel">Close</button></div>`;
+    const tags=(r.avoided?`<span class="tag">${L('Avoiding','Évite')} ${r.avoided} ${L('report','signalement')}${r.avoided>1?'s':''}</span>`:'')+(r.onRoute?`<span class="tag w">${r.onRoute} ${L('report','signalement')}${r.onRoute>1?'s':''} ${L('on the way','sur le trajet')}</span>`:'');
+    c.innerHTML=`<h3>${esc(S.dest.name)}</h3><p class="meta">${S.dest.sub?esc(S.dest.sub)+' · ':''}${fmtD(r.total)} ${L('by scooter','en trottinette')}</p><div class="eta2"><b>${fmtT(r.total/(20/3.6))}</b>${tags}</div><div class="row2"><button class="btn pri full" data-act="startnav">Start</button><button class="btn" data-act="cancel">Close</button></div>`;
   }else c.innerHTML='';
   c.classList.toggle('hide',!c.innerHTML);
   requestAnimationFrame(()=>document.documentElement.style.setProperty('--ch',(c.classList.contains('hide')?0:c.offsetHeight)+'px'));
@@ -591,19 +610,19 @@ function renderRides(){
   let list=RIDES.map(r=>Object.assign({},r,{km:dist(c,[r.lon,r.lat])/1000}));
   if(rideScope==='near')list=list.filter(r=>r.km<=60);
   $('#c-near').classList.toggle('on',rideScope==='near');$('#c-all').classList.toggle('on',rideScope==='all');
-  $('#c-near').textContent=rideAt?'Near '+rideAt.name:'Near me';
-  $('#rwhere').textContent=rideScope==='near'?`Within 60 km${rideAt?' of '+rideAt.name:' of you'} · ${list.length} upcoming`:`${list.length} upcoming ride-outs`;
+  $('#c-near').textContent=rideAt?L('Near ','Près de ')+rideAt.name:L('Near me','Près de moi');
+  $('#rwhere').textContent=rideScope==='near'?L(`Within 60 km${rideAt?' of '+rideAt.name:' of you'} · ${list.length} upcoming`,`À moins de 60 km ${rideAt?'de '+rideAt.name:'de toi'} · ${list.length} à venir`):L(`${list.length} upcoming ride-outs`,`${list.length} sorties à venir`);
   const box=$('#rlist');
   if(!list.length){box.innerHTML=emptyHTML('No ride-outs here yet','Create one and invite your friends.','<button class="btn pri" data-act="newride">Create a ride-out</button>');return}
   box.innerHTML=list.map(rideHTML).join('');
 }
 function rideHTML(r){
   const d=new Date(r.starts_at),m=r.ride_members||[],joined=!!ME&&m.some(x=>x.user_id===ME.id),host=r.host||{},mine=!!ME&&host.id===ME.id;
-  return `<article class="rcard"><div class="rdate"><small>${esc(d.toLocaleDateString(undefined,{month:'short'}))}</small><b>${d.getDate()}</b></div><div>
+  return `<article class="rcard"><div class="rdate"><small>${esc(d.toLocaleDateString(LOC,{month:'short'}))}</small><b>${d.getDate()}</b></div><div>
   <h3>${esc(r.title)}</h3>
-  <p class="meta">${ico('clock')}${esc(fmtDay(d))} at ${fmtHM(d)}</p>
-  <p class="meta">${ico('pin')}${esc(r.place||'Meeting point')} · ${r.km<1?'under 1':Math.round(r.km)} km</p>
-  <p class="meta">${ico('people')}${m.length} going · ${esc(LEVELS[r.level]||LEVELS.chill)} · by <button data-act="user" data-uid="${esc(host.id)}" style="font-weight:600">@${esc(host.username||'rider')}</button></p>
+  <p class="meta">${ico('clock')}${esc(fmtDay(d))} ${L('at','à')} ${fmtHM(d)}</p>
+  <p class="meta">${ico('pin')}${esc(r.place||L('Meeting point','Point de rendez-vous'))} · ${r.km<1?L('under 1','moins de 1'):Math.round(r.km)} km</p>
+  <p class="meta">${ico('people')}${m.length} ${L('going',m.length>1?'participants':'participant')} · ${esc(LEVELS[r.level]||LEVELS.chill)} · ${L('by','par')} <button data-act="user" data-uid="${esc(host.id)}" style="font-weight:600">@${esc(host.username||'rider')}</button></p>
   ${r.description?`<p class="rdesc">${esc(r.description)}</p>`:''}
   <div class="ract"><button class="btn sm ${joined?'':'pri'}" data-act="join" data-id="${esc(r.id)}">${joined?'Going':'Join'}</button><button class="btn sm" data-act="rmap" data-id="${esc(r.id)}">Route there</button>${mine?`<button class="btn sm" data-act="rdel" data-id="${esc(r.id)}">Cancel ride-out</button>`:''}</div></div></article>`;
 }
@@ -705,9 +724,9 @@ async function toggleFollow(uid){
   const on=FOLLOWING.has(uid);
   if(on){FOLLOWING.delete(uid);await sb.from('follows').delete().eq('follower',ME.id).eq('followee',uid)}
   else{FOLLOWING.add(uid);const r=await sb.from('follows').insert({follower:ME.id,followee:uid});if(r.error&&r.error.code!=='23505'){FOLLOWING.delete(uid);toast('Couldn\'t follow. Try again.');return}}
-  const p=PC.get(uid);toast((on?'Unfollowed ':'Following ')+(p?'@'+p.username:''));
+  const p=PC.get(uid);toast((on?L('Unfollowed ','Tu ne suis plus '):L('Following ','Tu suis '))+(p?'@'+p.username:''));
   if(!on)$$('.vplus').forEach(x=>{if(x.dataset.uid===uid)x.remove()});
-  $$('[data-fol]').forEach(b=>{if(b.dataset.fol===uid){const f=FOLLOWING.has(uid);b.textContent=f?'Following':(b.dataset.lab||'Follow');b.classList.toggle('pri',!f)}});
+  $$('[data-fol]').forEach(b=>{if(b.dataset.fol===uid){const f=FOLLOWING.has(uid);b.textContent=f?L('Following','Abonné'):(b.dataset.lab||L('Follow','Suivre'));b.classList.toggle('pri',!f)}});
 }
 function openUpload(){
   if(needAuth())return;
@@ -733,11 +752,11 @@ async function postVideo(){
     if(r.error)throw r.error;
     closeSheet();toast('Video posted');feedMode='foryou';feedKey=null;
     if(TAB==='videos')loadFeed();else if(TAB==='profile')renderProfile();else go('videos');
-  }catch(x){toast('Upload failed: '+(x.message||'try again'));b.disabled=false;b.textContent='Post'}
+  }catch(x){toast(L('Upload failed: ','Échec de l’envoi : ')+(x.message||L('try again','réessaie')));b.disabled=false;b.textContent='Post'}
 }
 async function shareApp(){
   const url=location.origin+location.pathname;
-  try{if(navigator.share){await navigator.share({title:'TrottiNav',text:'Ride with me on TrottiNav',url});return}}catch(e){return}
+  try{if(navigator.share){await navigator.share({title:'TrottiNav',text:L('Ride with me on TrottiNav','Roule avec moi sur TrottiNav'),url});return}}catch(e){return}
   try{await navigator.clipboard.writeText(url);toast('Link copied')}catch(e){toast(url)}
 }
 
@@ -757,7 +776,7 @@ async function loadInbox(){
   let h='<div class="sec">Contacts</div>';
   h+=contacts.length?`<div class="crow">${contacts.map(p=>`<button data-act="msg" data-uid="${esc(p.id)}">${av(p,56)}<span>${esc(nameOf(p))}</span></button>`).join('')}</div>`:'<p class="hint">Search a username above to add friends.</p>';
   h+='<div class="sec">Chats</div>';
-  h+=last.size?[...last].map(([peer,m])=>{const p=PC.get(peer)||{id:peer,username:'rider'},unread=m.recipient===ME.id&&Date.parse(m.created_at)>(read[peer]||0);return `<button class="row" data-act="msg" data-uid="${esc(peer)}">${av(p,52)}<span class="t"><b>${esc(nameOf(p))}</b><small class="${unread?'unr':''}">${m.sender===ME.id?'You: ':''}${esc(m.body)}</small></span><time>${ago(Date.parse(m.created_at))}</time>${unread?'<i class="dot"></i>':''}</button>`}).join(''):'<p class="hint">No chats yet. Tap a contact to start one.</p>';
+  h+=last.size?[...last].map(([peer,m])=>{const p=PC.get(peer)||{id:peer,username:'rider'},unread=m.recipient===ME.id&&Date.parse(m.created_at)>(read[peer]||0);return `<button class="row" data-act="msg" data-uid="${esc(peer)}">${av(p,52)}<span class="t"><b>${esc(nameOf(p))}</b><small class="${unread?'unr':''}">${m.sender===ME.id?L('You: ','Toi : '):''}${esc(m.body)}</small></span><time>${ago(Date.parse(m.created_at))}</time>${unread?'<i class="dot"></i>':''}</button>`}).join(''):'<p class="hint">No chats yet. Tap a contact to start one.</p>';
   box.innerHTML=h;
 }
 $('#fq').addEventListener('input',e=>{clearTimeout(fqt);fqt=setTimeout(()=>findPeople(e.target.value),350)});
@@ -767,7 +786,7 @@ async function findPeople(raw){
   if(q.length<2){$('#ibody').innerHTML='';loadInbox();return}
   const {data}=await sb.from('profiles').select('id,username,display_name,avatar_url').ilike('username',`%${q}%`).neq('id',ME.id).limit(20);
   (data||[]).forEach(p=>PC.set(p.id,Object.assign({},PC.get(p.id),p)));
-  $('#ibody').innerHTML='<div class="sec">Riders</div>'+((data||[]).map(p=>{const f=FOLLOWING.has(p.id);return `<div class="row">${av(p,48)}<span class="t" data-act="user" data-uid="${esc(p.id)}"><b>${esc(nameOf(p))}</b><small>@${esc(p.username)}</small></span><button class="btn sm ${f?'':'pri'}" data-act="follow" data-uid="${esc(p.id)}" data-fol="${esc(p.id)}" data-lab="Add">${f?'Following':'Add'}</button><button class="btn sm" data-act="msg" data-uid="${esc(p.id)}">Message</button></div>`}).join('')||'<p class="hint">No riders found with that name.</p>');
+  $('#ibody').innerHTML='<div class="sec">Riders</div>'+((data||[]).map(p=>{const f=FOLLOWING.has(p.id);return `<div class="row">${av(p,48)}<span class="t" data-act="user" data-uid="${esc(p.id)}"><b>${esc(nameOf(p))}</b><small>@${esc(p.username)}</small></span><button class="btn sm ${f?'':'pri'}" data-act="follow" data-uid="${esc(p.id)}" data-fol="${esc(p.id)}" data-lab="Add">${f?L('Following','Abonné'):'Add'}</button><button class="btn sm" data-act="msg" data-uid="${esc(p.id)}">Message</button></div>`}).join('')||'<p class="hint">No riders found with that name.</p>');
 }
 function markRead(uid){const r=LS.get('tn_read',{});r[uid]=Date.now();LS.set('tn_read',r)}
 async function openChat(uid){
@@ -816,7 +835,7 @@ function stopInbox(){try{if(chan&&sb)sb.removeChannel(chan)}catch(e){}chan=null}
 async function onIncoming(m){
   if(!m||!ME)return;
   if(CHAT&&CHAT.uid===m.sender){addBubble(m);scrollChat();markRead(m.sender);return}
-  const p=await getProfile(m.sender);toast('New message from '+nameOf(p));vibrate(40);
+  const p=await getProfile(m.sender);toast(L('New message from ','Nouveau message de ')+nameOf(p));vibrate(40);
   if(TAB==='inbox')loadInbox();else $('#ibadge').classList.remove('hide');
 }
 
@@ -841,8 +860,8 @@ async function profileHTML(p,mine){
     <h2 class="pname">${esc(nameOf(p))}</h2><p class="puser">@${esc(p.username)}</p>
     ${p.bio?`<p class="pbio">${esc(p.bio)}</p>`:''}
     ${p.scooter?`<span class="pscoot">${ico('scooter')}${esc(p.scooter)}</span>`:''}
-    <div class="stats"><div><b>${a.count||0}</b><span>Followers</span></div><div><b>${b.count||0}</b><span>Following</span></div><div><b>${vids.length}</b><span>Videos</span></div></div>
-    <div class="pact">${mine?`<button class="btn full" data-act="editprof">Edit profile</button><button class="btn" data-act="upload">${ico('plus')}Video</button><button class="btn" data-act="share" aria-label="Share TrottiNav">${ico('share')}</button>`:`<button class="btn ${f?'':'pri'} full" data-act="follow" data-uid="${esc(p.id)}" data-fol="${esc(p.id)}">${f?'Following':'Follow'}</button><button class="btn full" data-act="msg" data-uid="${esc(p.id)}">Message</button>`}</div>
+    <div class="stats"><div><b>${a.count||0}</b><span>Followers</span></div><div><b>${b.count||0}</b><span>${L('Following','Abonnements')}</span></div><div><b>${vids.length}</b><span>Videos</span></div></div>
+    <div class="pact">${mine?`<button class="btn full" data-act="editprof">Edit profile</button><button class="btn" data-act="upload">${ico('plus')}Video</button><button class="btn" data-act="share" aria-label="Share TrottiNav">${ico('share')}</button>`:`<button class="btn ${f?'':'pri'} full" data-act="follow" data-uid="${esc(p.id)}" data-fol="${esc(p.id)}">${f?L('Following','Abonné'):L('Follow','Suivre')}</button><button class="btn full" data-act="msg" data-uid="${esc(p.id)}">Message</button>`}</div>
   </div>
   <div class="grid3">${vids.map(x=>`<button data-act="playv" data-url="${esc(x.url)}" aria-label="Play video"><video src="${esc(x.url)}#t=0.5" muted playsinline preload="metadata"></video></button>`).join('')}</div>
   ${vids.length?'':`<p class="hint center" style="padding:24px 16px">${mine?'Your videos will show here.':'No videos yet.'}</p>`}`;
@@ -893,6 +912,8 @@ window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();BIP=e});
 const standalone=(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true;
 function openSettings(){
   sheet(`<h2>Settings</h2>
+  <div class="sec0">${L('Language','Langue')}</div>
+  <label class="srow"><span>${L('Language','Langue')}</span><select class="inp" id="slang"><option value="en">English</option><option value="fr">Français</option></select></label>
   <div class="sec0">Routes</div>
   <label class="srow"><span>Route style</span><select class="inp" id="sprof"><option value="fastbike">Fastest</option><option value="trekking">Balanced</option><option value="safety">Safest</option></select></label>
   <label class="srow"><span>Keep away from reports by</span><select class="inp" id="srad"><option value="50">50 m</option><option value="80">80 m</option><option value="120">120 m</option><option value="200">200 m</option></select></label>
@@ -904,19 +925,21 @@ function openSettings(){
   <button class="srow" data-act="demo"><span>Test with a demo ride</span>${ico('chev')}</button>
   ${ME?'<button class="srow bad" data-act="signout"><span>Sign out</span></button>':(sb?`<button class="srow" data-act="auth"><span>Sign in or create account</span>${ico('chev')}</button>`:'')}
   <p class="hint" style="padding:14px 0 0">TrottiNav 2.0 · Map data © OpenStreetMap contributors</p>`);
-  $('#sprof').value=set.profile;$('#srad').value=String(set.radius);
+  $('#slang').value=LANG;$('#sprof').value=set.profile;$('#srad').value=String(set.radius);
 }
 $('#sheet').addEventListener('change',e=>{
   const t=e.target;let reroute=false;
   if(t.dataset.av){set.avoid[t.dataset.av]=t.checked;reroute=true}
   else if(t.id==='sprof'){set.profile=t.value;reroute=true}
   else if(t.id==='srad'){set.radius=+t.value;reroute=true}
+  else if(t.id==='slang'){LS.set('tn_lang',t.value);location.reload();return}
   else return;
   saveSet();drawZones();if(reroute&&S.route&&!S.nav)findRoute(true);
 });
 function showInstall(){
   const ios=/iphone|ipad|ipod/i.test(navigator.userAgent);
-  sheet(`<h2>Install TrottiNav</h2><p>Add it to your home screen. It then opens full screen, like a normal app.</p>${BIP?'<button class="btn pri full" data-act="bip" style="margin-bottom:14px">Install now</button>':''}<ol class="steps">${ios?'<li>Open this page in <b>Safari</b>.</li><li>Tap the <b>Share</b> button.</li><li>Tap <b>Add to Home Screen</b>, then <b>Add</b>.</li>':'<li>Open this page in <b>Chrome</b>.</li><li>Tap the <b>⋮</b> menu at the top right.</li><li>Tap <b>Install app</b> or <b>Add to Home screen</b>.</li>'}</ol><p class="hint" style="padding:0">Then always open TrottiNav from its icon.</p><button class="btn full" data-act="close" style="margin-top:14px">Got it</button>`);
+  const steps=ios?[L('Open this page in <b>Safari</b>.','Ouvre cette page dans <b>Safari</b>.'),L('Tap the <b>Share</b> button.','Touche le bouton <b>Partager</b>.'),L('Tap <b>Add to Home Screen</b>, then <b>Add</b>.','Touche <b>Sur l’écran d’accueil</b>, puis <b>Ajouter</b>.')]:[L('Open this page in <b>Chrome</b>.','Ouvre cette page dans <b>Chrome</b>.'),L('Tap the <b>⋮</b> menu at the top right.','Touche le menu <b>⋮</b> en haut à droite.'),L('Tap <b>Install app</b> or <b>Add to Home screen</b>.','Touche <b>Installer l’application</b> ou <b>Ajouter à l’écran d’accueil</b>.')];
+  sheet(`<h2>${L('Install TrottiNav','Installer TrottiNav')}</h2><p>${L('Add it to your home screen. It then opens full screen, like a normal app.','Ajoute-la à ton écran d’accueil. Elle s’ouvre alors en plein écran, comme une vraie app.')}</p>${BIP?`<button class="btn pri full" data-act="bip" style="margin-bottom:14px">${L('Install now','Installer maintenant')}</button>`:''}<ol class="steps">${steps.map(s=>`<li>${s}</li>`).join('')}</ol><p class="hint" style="padding:0">${L('Then always open TrottiNav from its icon.','Ouvre ensuite toujours TrottiNav depuis son icône.')}</p><button class="btn full" data-act="close" style="margin-top:14px">${L('Got it','Compris')}</button>`);
 }
 
 /* ================= ONE CLICK HANDLER ================= */
@@ -943,7 +966,7 @@ document.addEventListener('click',async e=>{
     case 'stop':stopNav();break;
     case 'cancel':clearRoute();break;
     case 'newride':newRide();break;
-    case 'rhere':if(S.pos){RNEW.ll=S.pos.slice();$('#rp').value='My current location'}else toast('Waiting for GPS…');break;
+    case 'rhere':if(S.pos){RNEW.ll=S.pos.slice();$('#rp').value=L('My current location','Ma position actuelle')}else toast('Waiting for GPS…');break;
     case 'join':toggleJoin(id);break;
     case 'rmap':{const r=RIDES.find(x=>String(x.id)===String(id));if(r){go('map');setDest({name:r.title,sub:r.place||'',ll:[r.lon,r.lat]})}break}
     case 'rdel':rideDel=id;sheet('<h2>Cancel this ride-out?</h2><p>It will be removed for everyone who joined.</p><div class="row2"><button class="btn bad full" data-act="rdelok">Cancel ride-out</button><button class="btn full" data-act="close">Keep it</button></div>');break;
@@ -975,6 +998,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeSheet();$('#us
 window.addEventListener('hashchange',fromHash);
 
 /* ================= START ================= */
+$('#vtop [data-act="feed:following"]').textContent=L('Following','Abonnements');
 applyMe();hud();showCard();startGPS();loadReports();initAuth();
 setInterval(loadReports,30000);
 fromHash();
