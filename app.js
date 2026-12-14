@@ -1,5 +1,5 @@
 /* TrottiNav v2 */
-{
+main:{
 'use strict';
 const $=(s,r=document)=>r.querySelector(s);
 const $$=(s,r=document)=>Array.from(r.querySelectorAll(s));
@@ -22,6 +22,40 @@ function trNode(r){
   [r,...r.querySelectorAll('[placeholder],[aria-label]')].forEach(el=>{if(!el.getAttribute)return;['placeholder','aria-label'].forEach(a=>{const v=el.getAttribute(a);if(v&&FR[v]!=null)el.setAttribute(a,FR[v])})});
 }
 if(FRL){trNode(document.body);new MutationObserver(ms=>{for(const m of ms){if(m.type==='characterData')trText(m.target);else m.addedNodes.forEach(trNode)}}).observe(document.body,{childList:true,subtree:true,characterData:true})}
+
+/* ---------- always the latest version ---------- */
+const APP_VERSION='7';
+async function checkUpdate(){try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const v=String((await r.json()).version);if(v&&v!==APP_VERSION&&sessionStorage.getItem('tn_upd')!==v){sessionStorage.setItem('tn_upd',v);location.reload()}}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkUpdate()});
+setInterval(checkUpdate,10*60*1000);setTimeout(checkUpdate,3000);
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{});
+
+/* ---------- phones: install first, then use the app ---------- */
+const UA=navigator.userAgent;
+const IS_IOS=/iphone|ipad|ipod/i.test(UA)||(/macintosh/i.test(UA)&&navigator.maxTouchPoints>1);
+const IS_MOBILE=IS_IOS||/android/i.test(UA);
+const STANDALONE=(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true;
+const INAPP=/instagram|fban|fbav|tiktok|musical_ly|snapchat|line\/|twitter/i.test(UA);
+let GATE_BIP=null;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();GATE_BIP=e;const b=document.getElementById('gbip');if(b)b.classList.remove('hide')});
+if(IS_MOBILE&&!STANDALONE&&!/[?&]web=1/.test(location.search)){
+  const steps=INAPP?[L('Tap the <b>⋯</b> menu of this app.','Touche le menu <b>⋯</b> de cette appli.'),IS_IOS?L('Choose <b>Open in Safari</b>.','Choisis <b>Ouvrir dans Safari</b>.'):L('Choose <b>Open in Chrome</b>.','Choisis <b>Ouvrir dans Chrome</b>.'),L('Then follow the steps shown there.','Suis ensuite les étapes affichées.')]
+    :IS_IOS?[L('Tap the <b>Share</b> button <span class="gi">⬆</span> in the browser bar.','Touche le bouton <b>Partager</b> <span class="gi">⬆</span> dans la barre du navigateur.'),L('Scroll and tap <b>Add to Home Screen</b>.','Fais défiler et touche <b>Sur l’écran d’accueil</b>.'),L('Tap <b>Add</b>, then open TrottiNav from its new icon.','Touche <b>Ajouter</b>, puis ouvre TrottiNav depuis sa nouvelle icône.')]
+    :[L('Tap the <b>⋮</b> menu at the top right.','Touche le menu <b>⋮</b> en haut à droite.'),L('Tap <b>Install app</b> or <b>Add to Home screen</b>.','Touche <b>Installer l’application</b> ou <b>Ajouter à l’écran d’accueil</b>.'),L('Open TrottiNav from its new icon.','Ouvre TrottiNav depuis sa nouvelle icône.')];
+  const g=document.createElement('div');g.id='gate';
+  g.innerHTML=`<style>#gate{position:fixed;inset:0;z-index:999;background:#fff;overflow-y:auto;padding:calc(env(safe-area-inset-top) + 28px) 24px calc(env(safe-area-inset-bottom) + 30px);font:16px/1.45 Inter,system-ui,sans-serif;color:#101418}#gate .gw{max-width:440px;margin:0 auto}#gate .glang{display:flex;justify-content:flex-end;gap:6px}#gate .glang button{height:34px;padding:0 12px;border-radius:17px;background:#f2f4f6;font-weight:600;font-size:14px}#gate .glang button.on{background:#101418;color:#fff}#gate img{width:84px;height:84px;border-radius:20px;display:block;margin:18px 0 16px}#gate h1{margin:0;font-size:32px;font-weight:800;letter-spacing:-.6px;line-height:1.1}#gate p.s{margin:8px 0 22px;color:#5d6873}#gate ol{list-style:none;margin:0;padding:0;counter-reset:s}#gate li{counter-increment:s;display:flex;gap:14px;align-items:flex-start;padding:14px 0;border-top:1px solid #e4e7eb}#gate li::before{content:counter(s);flex:none;width:32px;height:32px;border-radius:50%;background:#1A73E8;color:#fff;font-weight:700;display:grid;place-items:center}#gate .gi{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:7px;background:#e8f0fe;color:#1A73E8;font-size:15px;vertical-align:middle}#gate .gb{width:100%;height:52px;border-radius:14px;background:#1A73E8;color:#fff;font-weight:700;font-size:17px;margin:6px 0 18px}#gate .hide{display:none}#gate .note{color:#5d6873;font-size:14px;margin-top:18px}</style>
+  <div class="gw"><div class="glang"><button data-l="en" class="${LANG==='en'?'on':''}">English</button><button data-l="fr" class="${LANG==='fr'?'on':''}">Français</button></div>
+  <img src="icon-192.png" alt="">
+  <h1>${L('Install TrottiNav','Installe TrottiNav')}</h1>
+  <p class="s">${L('TrottiNav works as an app on your home screen. Add it once, then always open it from its icon.','TrottiNav marche comme une appli sur ton écran d’accueil. Ajoute-la une fois, puis ouvre-la toujours depuis son icône.')}</p>
+  <button class="gb hide" id="gbip">${L('Install now','Installer maintenant')}</button>
+  <ol>${steps.map(s=>`<li><span>${s}</span></li>`).join('')}</ol>
+  <p class="note">${L('Free · No account needed to start','Gratuit · Pas besoin de compte pour commencer')}</p></div>`;
+  document.body.appendChild(g);
+  if(GATE_BIP)g.querySelector('#gbip').classList.remove('hide');
+  g.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.l){LS.set('tn_lang',b.dataset.l);location.reload()}else if(b.id==='gbip'&&GATE_BIP){GATE_BIP.prompt()}});
+  break main;
+}
 const CFG=window.TN_CONFIG||{};
 const sb=(CFG.supabaseUrl&&CFG.supabaseKey&&window.supabase&&window.supabase.createClient)?window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseKey):null;
 let ME=null,TAB='map',FOLLOWING=new Set();
@@ -1002,6 +1036,4 @@ $('#vtop [data-act="feed:following"]').textContent=L('Following','Abonnements');
 applyMe();hud();showCard();startGPS();loadReports();initAuth();
 setInterval(loadReports,30000);
 fromHash();
-if(!standalone&&!LS.get('tn_inst2',false)&&/iphone|ipad|ipod|android/i.test(navigator.userAgent)){LS.set('tn_inst2',true);setTimeout(showInstall,1800)}
-if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
