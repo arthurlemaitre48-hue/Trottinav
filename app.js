@@ -1,0 +1,961 @@
+/* TrottiNav v2 */
+{
+'use strict';
+const $=(s,r=document)=>r.querySelector(s);
+const $$=(s,r=document)=>Array.from(r.querySelectorAll(s));
+const LS={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const CFG=window.TN_CONFIG||{};
+const sb=(CFG.supabaseUrl&&CFG.supabaseKey&&window.supabase&&window.supabase.createClient)?window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseKey):null;
+let ME=null,TAB='map',FOLLOWING=new Set();
+const PC=new Map();
+
+/* ---------- icons ---------- */
+const IC={
+  map:'<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/>',
+  flag:'<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
+  videos:'<rect x="3" y="3" width="18" height="18" rx="5"/><path d="m10 8.5 5.5 3.5-5.5 3.5z"/>',
+  chat:'<path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l1-4.2A8 8 0 1 1 20 12z"/>',
+  user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/>',
+  search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
+  back:'<path d="M15 5 8 12l7 7"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>',
+  send:'<path d="M5 12 20 4l-4 16-4-7z"/><path d="m12 13 8-9"/>',
+  heart:'<path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 7.5 2.5C19.5 15.4 12 20 12 20z"/>',
+  share:'<path d="M12 3v12M7 8l5-5 5 5M5 13v7h14v-7"/>',
+  locate:'<circle cx="12" cy="12" r="3.5"/><circle cx="12" cy="12" r="8"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2"/>',
+  gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
+  pin:'<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  people:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.5a3.5 3.5 0 0 1 0 7M18 14c2.2.6 3.5 2.6 3.5 6"/>',
+  alert:'<path d="M12 3 2.5 20h19z"/><path d="M12 10v4.5M12 17.2v.3"/>',
+  chev:'<path d="m9 5 7 7-7 7"/>',
+  sound:'<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9a4 4 0 0 1 0 6"/>',
+  mute:'<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="m17 9 5 6M22 9l-5 6"/>',
+  scooter:'<circle cx="6" cy="17" r="3"/><circle cx="18" cy="17" r="3"/><path d="M6 17h9l2-12h3"/>'
+};
+const ico=k=>`<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[k]||''}</svg>`;
+$$('[data-ic]').forEach(el=>el.insertAdjacentHTML('afterbegin',ico(el.dataset.ic)));
+
+/* ---------- report types (ttl in minutes) ---------- */
+const TYPES={
+  police:{n:'Police',c:'#2f6bff',ttl:60,i:'M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6zM9.5 11.5l1.8 1.8 3.4-3.6'},
+  jam:{n:'Traffic',c:'#D93025',ttl:45,i:'M5 17v-5l2.2-5h9.6L19 12v5zM5 12h14M7.5 17v2.5M16.5 17v2.5'},
+  works:{n:'Roadworks',c:'#E37400',ttl:720,i:'M9.5 4h5L19 20H5zM7.6 11h8.8M6.3 15.5h11.4M3 20h18'},
+  hazard:{n:'Hazard',c:'#F29900',ttl:120,i:'M12 3l10 18H2zM12 10v5M12 18v.4'},
+  crash:{n:'Accident',c:'#A142F4',ttl:90,i:'M13 2l-1.5 6.5L5 6l3 6-6 2 6 2-2 6 5-4 3 6 1-7 6 2-4-5 5-4-6 1z'},
+  closed:{n:'Road closed',c:'#5f6368',ttl:480,i:'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M7 12h10'}
+};
+const ricon=t=>`<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${TYPES[t].i}"/></svg>`;
+$('#polb').innerHTML=ricon('police');
+const LEVELS={chill:'Chill pace',normal:'Normal pace',fast:'Fast pace'};
+
+/* ---------- settings ---------- */
+const DEF={avoid:{police:true,jam:true,works:true,hazard:true,crash:true,closed:true},radius:80,profile:'fastbike'};
+const set=Object.assign({},DEF,LS.get('tn_set3',{}));
+set.avoid=Object.assign({},DEF.avoid,set.avoid||{});
+const saveSet=()=>LS.set('tn_set3',set);
+
+/* ---------- helpers ---------- */
+const R=6371000,rad=d=>d*Math.PI/180,deg=r=>r*180/Math.PI;
+function dist(a,b){const dLa=rad(b[1]-a[1]),dLo=rad(b[0]-a[0]);const h=Math.sin(dLa/2)**2+Math.cos(rad(a[1]))*Math.cos(rad(b[1]))*Math.sin(dLo/2)**2;return 2*R*Math.asin(Math.min(1,Math.sqrt(h)))}
+function bearing(a,b){const y=Math.sin(rad(b[0]-a[0]))*Math.cos(rad(b[1]));const x=Math.cos(rad(a[1]))*Math.sin(rad(b[1]))-Math.sin(rad(a[1]))*Math.cos(rad(b[1]))*Math.cos(rad(b[0]-a[0]));return(deg(Math.atan2(y,x))+360)%360}
+const angDiff=(a,b)=>((b-a+540)%360)-180;
+const pad2=n=>String(n).padStart(2,'0');
+const fmtD=m=>m<1000?Math.max(0,Math.round(m/10)*10)+' m':(m/1000).toFixed(m<10000?1:0)+' km';
+const fmtT=s=>{const m=Math.max(1,Math.round(s/60));return m<60?m+' min':Math.floor(m/60)+' h '+(m%60)+' min'};
+const clock=sec=>{const d=new Date(Date.now()+sec*1000);return pad2(d.getHours())+':'+pad2(d.getMinutes())};
+const fmtHM=d=>pad2(d.getHours())+':'+pad2(d.getMinutes());
+const fmtDay=d=>d.toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'});
+const ago=t=>{const s=(Date.now()-t)/1000;return s<60?'now':s<3600?Math.floor(s/60)+' min':s<86400?Math.floor(s/3600)+' h':Math.floor(s/86400)+' d'};
+const safeColor=c=>/^#[0-9a-f]{6}$/i.test(c||'')?c:'#1A73E8';
+const vibrate=p=>{try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}};
+let tt;
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2800)}
+function av(p,size){const s=`width:${size}px;height:${size}px;font-size:${Math.round(size*.4)}px`;if(p&&p.avatar_url)return `<img class="av" src="${esc(p.avatar_url)}" alt="" style="${s}" loading="lazy">`;const n=((p&&(p.display_name||p.username))||'?').trim().charAt(0)||'?';return `<span class="av" style="${s}">${esc(n.toUpperCase())}</span>`}
+const nameOf=p=>p?(p.display_name||p.username||'Rider'):'Rider';
+function emptyHTML(t,p,btn){return `<div class="empty"><h3>${t}</h3><p>${p}</p>${btn||''}</div>`}
+const NOSRV=()=>emptyHTML('Community not connected yet','Accounts, videos, messages and ride-outs need the shared server. Maps, speed and routes already work.');
+const NEEDACC=what=>emptyHTML('Join TrottiNav',`Create a free account to ${what}.`,'<button class="btn pri" data-act="auth">Sign in or create account</button>');
+function needAuth(){if(!sb){toast('The community server isn\'t connected yet.');return true}if(!ME){showAuth('signup');return true}return false}
+
+/* ---------- sheet ---------- */
+let EDIT=null;
+function sheet(html){const s=$('#sheet');s.innerHTML=html;s.scrollTop=0;s.classList.add('on');$('#scrim').classList.add('on');return s}
+function closeSheet(){$('#sheet').classList.remove('on');$('#scrim').classList.remove('on');$$('#sheet video').forEach(v=>v.pause());if(EDIT){EDIT=null;applyMe()}}
+
+/* ---------- profiles ---------- */
+async function getProfiles(ids){
+  const miss=[...new Set(ids)].filter(id=>id&&!PC.has(id));
+  if(miss.length&&sb){const {data}=await sb.from('profiles').select('*').in('id',miss);(data||[]).forEach(p=>PC.set(p.id,p))}
+  return ids.map(id=>PC.get(id)).filter(Boolean);
+}
+async function getProfile(id){await getProfiles([id]);return PC.get(id)}
+function applyMe(){document.documentElement.style.setProperty('--acc',safeColor(ME&&ME.accent))}
+
+/* ---------- auth ---------- */
+let authMode='signup';
+async function initAuth(){
+  if(!sb)return;
+  try{const {data}=await sb.auth.getSession();await setSession(data&&data.session)}catch(e){}
+  sb.auth.onAuthStateChange((ev,s)=>{if(ev==='SIGNED_IN'||ev==='SIGNED_OUT')setTimeout(()=>setSession(s),0)});
+}
+async function setSession(s){
+  if(!s||!s.user){if(ME){ME=null;FOLLOWING=new Set();stopInbox();applyMe();refreshTab()}return}
+  if(ME&&ME.id===s.user.id)return;
+  let {data}=await sb.from('profiles').select('*').eq('id',s.user.id).maybeSingle();
+  if(!data){
+    const u=String((s.user.user_metadata||{}).username||'rider'+s.user.id.replace(/-/g,'').slice(0,8)).toLowerCase();
+    const r=await sb.from('profiles').insert({id:s.user.id,username:u,display_name:u}).select().maybeSingle();
+    data=r.data;
+  }
+  if(!data)return;
+  ME=data;PC.set(ME.id,ME);
+  const f=await sb.from('follows').select('followee').eq('follower',ME.id);
+  FOLLOWING=new Set((f.data||[]).map(x=>x.followee));
+  $('#auth').classList.add('hide');
+  applyMe();startInbox();refreshTab();
+}
+function showAuth(mode){
+  if(!sb){toast('The community server isn\'t connected yet.');return}
+  if(mode)authMode=mode;const su=authMode==='signup';
+  $('#auth').innerHTML=`<div class="aw">
+    <img src="icon-192.png" alt="" class="alogo">
+    <h1>${su?'Create your account':'Welcome back'}</h1>
+    <p class="sub">${su?'Post your rides, message friends and join ride-outs.':'Sign in to TrottiNav.'}</p>
+    <form id="aform" novalidate>
+      ${su?'<label class="field"><span>Username</span><input class="inp" id="au" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="e.g. arthur.rides" maxlength="20"></label>':''}
+      <label class="field"><span>Email</span><input class="inp" id="ae" type="email" autocomplete="email" autocapitalize="off"></label>
+      <label class="field"><span>Password</span><input class="inp" id="ap" type="password" autocomplete="${su?'new-password':'current-password'}" placeholder="${su?'At least 6 characters':''}"></label>
+      <p class="err" id="aerr"></p>
+      <button class="btn pri full" id="ago">${su?'Create account':'Sign in'}</button>
+    </form>
+    <button class="link" data-act="authmode">${su?'I already have an account':'Create a new account'}</button>
+    <button class="link mute" data-act="authclose">Not now</button></div>`;
+  $('#auth').classList.remove('hide');
+  $('#aform').addEventListener('submit',authSubmit);
+}
+async function authSubmit(e){
+  e.preventDefault();const err=$('#aerr'),b=$('#ago');err.textContent='';b.disabled=true;
+  const email=$('#ae').value.trim(),pw=$('#ap').value;
+  try{
+    if(!/^\S+@\S+\.\S+$/.test(email))throw new Error('Enter a valid email.');
+    if(pw.length<6)throw new Error('Password needs at least 6 characters.');
+    if(authMode==='signup'){
+      const u=$('#au').value.trim().toLowerCase();
+      if(!/^[a-z0-9_.]{3,20}$/.test(u))throw new Error('Username: 3 to 20 letters, numbers, dots or underscores.');
+      const t=await sb.from('profiles').select('id').eq('username',u).maybeSingle();
+      if(t.data)throw new Error('That username is taken.');
+      const r=await sb.auth.signUp({email,password:pw,options:{data:{username:u}}});
+      if(r.error)throw r.error;
+      if(!r.data.session){const s=await sb.auth.signInWithPassword({email,password:pw});if(s.error)throw new Error('Account created. Confirm it from the email we sent you, then sign in.')}
+    }else{
+      const s=await sb.auth.signInWithPassword({email,password:pw});
+      if(s.error)throw new Error(/invalid/i.test(s.error.message)?'Wrong email or password.':s.error.message);
+    }
+    const {data}=await sb.auth.getSession();await setSession(data.session);
+    toast('Welcome, '+nameOf(ME));
+  }catch(x){err.textContent=x.message||'Something went wrong. Try again.'}
+  b.disabled=false;
+}
+
+/* ---------- tabs ---------- */
+const HASH={map:'map',rides:'rides',videos:'videos',inbox:'messages',profile:'profile'};
+const onTab={map:()=>{if(map)map.resize();kick()},rides:loadRides,videos:openVideos,inbox:loadInbox,profile:renderProfile};
+function go(t){
+  if(!onTab[t])t='map';
+  if(TAB==='videos'&&t!=='videos')pauseVideos();
+  TAB=t;
+  $$('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+t));
+  $$('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));
+  document.body.classList.toggle('dark',t==='videos');
+  if(t==='inbox')$('#ibadge').classList.add('hide');
+  try{history.replaceState(null,'','#'+HASH[t])}catch(e){}
+  onTab[t]();
+}
+function refreshTab(){if(TAB!=='map')onTab[TAB]()}
+function fromHash(){const h=location.hash.slice(1);const t=Object.keys(HASH).find(k=>HASH[k]===h);if(t&&t!==TAB)go(t)}
+
+/* ================= MAP ================= */
+const S={pos:null,shown:null,prev:null,acc:99,speed:0,head:0,mr:null,cz:null,cp:null,cb:null,pad:0,lastFix:0,lastFixAt:0,follow:true,p3d:LS.get('tn_3d',true),route:null,dest:null,nav:false,idx:0,off:0,lastReroute:0,trip:null,alerted:new Set(),alertId:null,lim:null,over:false,demo:null,wake:null,saved:0};
+let map=null,mapReady=false,BLD=[];
+const EMPTY={type:'FeatureCollection',features:[]};
+const mapCenter=()=>{try{return map.getCenter().toArray()}catch(e){return LS.get('tn_last',[4.3528,50.8466])}};
+if(window.maplibregl){
+  map=new maplibregl.Map({container:'map',style:'https://tiles.openfreemap.org/styles/liberty',center:LS.get('tn_last',[4.3528,50.8466]),zoom:15.5,pitch:S.p3d?45:0,maxPitch:65,attributionControl:false,fadeDuration:0,antialias:false,pixelRatio:Math.min(window.devicePixelRatio||1,2)});
+  map.addControl(new maplibregl.AttributionControl({compact:true}),'bottom-right');
+  map.on('load',()=>{
+    const L=map.getStyle().layers;
+    BLD=L.filter(l=>l.type==='fill-extrusion').map(l=>l.id);
+    if(!BLD.length){try{map.addLayer({id:'b3d',type:'fill-extrusion',source:'openmaptiles','source-layer':'building',minzoom:14.5,paint:{'fill-extrusion-color':'#dde1e6','fill-extrusion-height':['coalesce',['get','render_height'],8],'fill-extrusion-base':['coalesce',['get','render_min_height'],0],'fill-extrusion-opacity':.9}});BLD=['b3d']}catch(e){}}
+    map.addSource('zones',{type:'geojson',data:EMPTY});
+    map.addLayer({id:'zones',type:'fill',source:'zones',paint:{'fill-color':['get','c'],'fill-opacity':.14}});
+    map.addSource('route',{type:'geojson',data:EMPTY});
+    map.addLayer({id:'route-case',type:'line',source:'route',layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':'#0d47a1','line-width':12}});
+    map.addLayer({id:'route-line',type:'line',source:'route',layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':'#4285F4','line-width':8}});
+    mapReady=true;apply3D();drawZones();drawRoute();
+  });
+  map.on('error',e=>{const m=String((e&&e.error&&e.error.message)||'');if(/style|Failed to fetch/i.test(m))toast('Map is not loading. Check your connection.')});
+  map.on('dragstart',()=>{S.follow=false;$('#recenter').classList.remove('hide')});
+}else{
+  $('#map').innerHTML='<div class="empty"><h3>Map unavailable</h3><p>Check your internet connection, then reopen TrottiNav.</p></div>';
+}
+function apply3D(){
+  $('#b3d').textContent=S.p3d?'3D':'2D';
+  if(!mapReady)return;
+  BLD.forEach(id=>{try{map.setLayoutProperty(id,'visibility',S.p3d?'visible':'none')}catch(e){}});
+}
+
+/* the rider: a small scooter seen from above */
+const SCOOTER='<svg viewBox="0 0 64 64" aria-hidden="true"><circle class="halo" cx="32" cy="32" r="30"/><ellipse cx="34" cy="34.5" rx="9.5" ry="24" fill="rgba(0,0,0,.2)"/><rect x="28" y="45" width="8" height="13" rx="4" fill="#20262d"/><rect x="28" y="7" width="8" height="13" rx="4" fill="#20262d"/><rect class="deck" x="24.5" y="18" width="15" height="31" rx="6.5" stroke="#fff" stroke-width="2.6"/><rect x="28.5" y="36" width="7" height="8" rx="2" fill="rgba(255,255,255,.4)"/><rect x="29.8" y="12" width="4.4" height="10" rx="2" fill="#fff"/><rect x="17" y="10.5" width="30" height="5.2" rx="2.6" fill="#20262d" stroke="#fff" stroke-width="1.6"/></svg>';
+let me=null,meAdded=false;
+if(map){const el=document.createElement('div');el.className='me';el.innerHTML=SCOOTER;me=new maplibregl.Marker({element:el,rotationAlignment:'map',pitchAlignment:'map'})}
+
+/* long-press or right-click a spot to route there */
+let lp;
+if(map){
+  map.on('touchstart',e=>{clearTimeout(lp);if(S.nav||!e.originalEvent||e.originalEvent.touches.length!==1)return;const ll=e.lngLat;lp=setTimeout(()=>setDest({name:'Dropped pin',sub:'',ll:[ll.lng,ll.lat]}),650)});
+  ['touchend','touchmove','dragstart','zoomstart'].forEach(ev=>map.on(ev,()=>clearTimeout(lp)));
+  map.on('contextmenu',e=>{if(!S.nav)setDest({name:'Dropped pin',sub:'',ll:[e.lngLat.lng,e.lngLat.lat]})});
+}
+
+/* ---------- GPS: always on, Waze-style speed ---------- */
+function startGPS(){
+  if(!('geolocation' in navigator)){toast('Location is not available on this device.');return}
+  navigator.geolocation.watchPosition(onFix,e=>{if(S.demo)return;if(e.code===1)toast('Allow location access so TrottiNav can show your speed.');else{S.acc=99;$('#gpsw').classList.remove('hide')}},{enableHighAccuracy:true,maximumAge:0,timeout:15000});
+}
+function onFix(p,demo){
+  if(S.demo&&!demo)return;
+  const c=p.coords,t=p.timestamp||Date.now(),ll=[c.longitude,c.latitude],acc=c.accuracy||50;
+  let v=(typeof c.speed==='number'&&isFinite(c.speed)&&c.speed>=0)?c.speed:null; // GPS doppler speed, like Waze
+  if(S.prev){
+    const dt=(t-S.prev.t)/1000,d=dist(S.prev.ll,ll);
+    if(dt<=0)return;
+    if(d/dt>45&&acc>15)return; // ignore GPS jumps
+    if(v==null)v=(acc<30&&dt>=0.5)?d/dt:S.speed;
+    if(d>Math.max(3,acc*0.4))S.head=bearing(S.prev.ll,ll);
+    if(S.trip&&acc<35&&d<250){S.trip.d+=d;if(v>0.8)S.trip.mt+=dt}
+  }
+  if(typeof c.heading==='number'&&isFinite(c.heading)&&(v||0)>1.4)S.head=c.heading;
+  v=v||0;if(v<0.5)v=0;
+  S.speed=v===0?(S.speed<1.5?0:S.speed*0.3):S.speed*0.2+v*0.8;
+  S.acc=acc;S.lastFix=Date.now();S.prev={ll,t};S.pos=ll;
+  if(S.trip)S.trip.max=Math.max(S.trip.max,S.speed*3.6);
+  if(S.lastFix-S.saved>15000){S.saved=S.lastFix;LS.set('tn_last',ll)}
+  moveTo(ll);nav();checkAhead();fetchLimit();hud();
+}
+/* if fixes stop coming (you stopped), bring the speed down instead of freezing it */
+setInterval(()=>{if(S.lastFix&&Date.now()-S.lastFix>2500&&S.speed>0){S.speed=S.speed<1?0:S.speed*0.55;hud()}},1000);
+
+/* smooth movement between GPS fixes */
+let anim=null,raf=0;
+function moveTo(ll){
+  if(!map)return;
+  const now=Date.now(),gap=S.lastFixAt?now-S.lastFixAt:0;S.lastFixAt=now;
+  anim={from:S.shown||ll,to:ll,t0:performance.now(),dur:S.shown?Math.min(1200,Math.max(200,gap)):0};
+  if(!meAdded){me.setLngLat(ll).addTo(map);meAdded=true;if(!S.route)map.jumpTo({center:ll})}
+  if(!raf)raf=requestAnimationFrame(frame);
+}
+function kick(){if(S.shown&&map){if(!anim)anim={from:S.shown,to:S.shown,t0:performance.now(),dur:0};if(!raf)raf=requestAnimationFrame(frame)}}
+function frame(now){
+  raf=0;if(!anim||!map)return;
+  const k=anim.dur?Math.min(1,(now-anim.t0)/anim.dur):1;
+  const p=[anim.from[0]+(anim.to[0]-anim.from[0])*k,anim.from[1]+(anim.to[1]-anim.from[1])*k];
+  S.shown=p;
+  S.mr=S.mr==null?S.head:(S.mr+angDiff(S.mr,S.head)*0.18+360)%360;
+  me.setLngLat(p).setRotation(S.mr);
+  let busy=k<1||Math.abs(angDiff(S.mr,S.head))>0.5;
+  if(S.follow&&TAB==='map'&&!document.hidden){
+    const drive=S.nav||S.speed>1.4;
+    const tpad=drive?Math.round(innerHeight*0.3):0;
+    S.pad+=(tpad-S.pad)*0.12;if(Math.abs(tpad-S.pad)<1)S.pad=tpad;else busy=true;
+    const opt={center:p,padding:{top:S.pad,bottom:0,left:0,right:0}};
+    if(drive){
+      if(S.cz==null){S.cz=map.getZoom();S.cp=map.getPitch();S.cb=map.getBearing()}
+      const tz=17.6-Math.min(1.5,S.speed*3.6/28),tp=S.p3d?60:0;
+      S.cz+=(tz-S.cz)*0.08;S.cp+=(tp-S.cp)*0.12;S.cb=(S.cb+angDiff(S.cb,S.mr)*0.12+360)%360;
+      opt.zoom=S.cz;opt.pitch=S.cp;opt.bearing=S.cb;
+      if(Math.abs(tz-S.cz)>0.01||Math.abs(tp-S.cp)>0.3||Math.abs(angDiff(S.cb,S.mr))>0.3)busy=true;
+    }else S.cz=null;
+    map.jumpTo(opt);
+  }
+  if(busy)raf=requestAnimationFrame(frame);else anim=null;
+}
+function recenter(){
+  S.follow=true;$('#recenter').classList.add('hide');
+  if(!S.pos){toast('Waiting for GPS…');return}
+  if(!S.nav&&S.speed<=1.4&&map)map.easeTo({center:S.pos,zoom:Math.max(map.getZoom(),16),duration:500});
+  setTimeout(kick,520);
+}
+
+/* ---------- speed display ---------- */
+let wakeBusy=false;
+async function wake(){if(wakeBusy||S.wake||!navigator.wakeLock||document.visibilityState!=='visible')return;wakeBusy=true;try{S.wake=await navigator.wakeLock.request('screen');S.wake.addEventListener('release',()=>{S.wake=null})}catch(e){}wakeBusy=false}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){if(S.nav)wake();kick()}});
+function hud(){
+  const k=S.speed*3.6,L=S.lim,over=!!L&&k>L+2;
+  $('#spv').textContent=Math.round(k);
+  $('#speed').classList.toggle('over',over);
+  const lv=$('#limv');lv.textContent=L||'';lv.classList.toggle('hide',!L);
+  $('#gpsw').classList.toggle('hide',!S.pos||S.acc<=30);
+  if(over&&!S.over)vibrate([250,100,250]);
+  S.over=over;
+  if(S.nav||S.speed>1.7)wake();
+}
+
+/* ---------- road speed limits (OpenStreetMap) ---------- */
+function parseMax(v){
+  v=String(v||'').toLowerCase().split(';')[0].trim();
+  if(!v||v==='none'||v==='signals')return null;
+  let m=v.match(/^(\d+)\s*mph/);if(m)return Math.round(+m[1]*1.609);
+  if(/^\d+$/.test(v))return +v;
+  m=v.match(/zone:?(\d+)/);if(m)return +m[1];
+  if(v.includes('walk'))return 6;
+  if(v.includes('living_street'))return 20;
+  if(v.includes('urban'))return 50;
+  if(v.includes('rural'))return v.startsWith('be-vlg')?70:90;
+  if(v.includes('motorway'))return 120;
+  m=v.match(/(\d+)/);return m?+m[1]:null;
+}
+let limBusy=false,limAt=null,limT=0;
+async function fetchLimit(){
+  if(limBusy||!S.pos)return;
+  const now=Date.now(),moved=limAt?dist(limAt,S.pos):1e9;
+  if(now-limT<8000||(moved<40&&now-limT<120000))return;
+  limBusy=true;limAt=S.pos.slice();limT=now;
+  const q=`[out:json][timeout:8];way(around:25,${S.pos[1].toFixed(6)},${S.pos[0].toFixed(6)})[highway][maxspeed];out tags geom;`;
+  try{
+    let j=null;
+    for(const h of['https://overpass-api.de','https://overpass.kumi.systems']){
+      try{const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),7000);const r=await fetch(h+'/api/interpreter?data='+encodeURIComponent(q),{signal:ctl.signal});clearTimeout(to);if(r.ok){j=await r.json();break}}catch(e){}
+    }
+    if(j){let best=null,bd=1e9;for(const w of j.elements||[]){const sp=parseMax(w.tags&&w.tags.maxspeed);if(!sp)continue;for(const g of w.geometry||[]){const d=dist(S.pos,[g.lon,g.lat]);if(d<bd){bd=d;best=sp}}}S.lim=best}
+  }catch(e){}
+  limBusy=false;hud();
+}
+
+/* ---------- search places ---------- */
+async function geocode(q){
+  const c=S.pos||mapCenter(),lang=encodeURIComponent((navigator.language||'en').slice(0,2));
+  try{
+    const r=await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=6&accept-language=${lang}&viewbox=${c[0]-.6},${c[1]+.6},${c[0]+.6},${c[1]-.6}&q=${encodeURIComponent(q)}`);
+    if(r.ok){const a=await r.json();return a.map(x=>{const d=x.address||{},name=x.name||String(x.display_name||'Place').split(',')[0];return{name,sub:[d.road&&d.road!==name?d.road+(d.house_number?' '+d.house_number:''):'',d.city||d.town||d.village||'',d.country||''].filter(Boolean).join(', '),ll:[+x.lon,+x.lat]}})}
+  }catch(e){}
+  try{
+    const r=await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=6&lat=${c[1].toFixed(4)}&lon=${c[0].toFixed(4)}`);
+    const j=await r.json();
+    return(j.features||[]).map(f=>{const p=f.properties||{};return{name:p.name||p.street||'Place',sub:[p.street&&p.name?p.street:'',p.city,p.country].filter(Boolean).join(', '),ll:f.geometry.coordinates}});
+  }catch(e){}
+  return null;
+}
+let RES=[],qt;
+async function search(q){
+  const box=$('#res');box.innerHTML='<button disabled><span><small>Searching…</small></span></button>';
+  const r=await geocode(q);
+  if($('#q').value.trim()!==q)return;
+  if(r==null){box.innerHTML='';toast('Search isn\'t reachable right now. Check your connection.');return}
+  RES=r;
+  box.innerHTML=r.length?r.map((x,i)=>`<button data-act="pick" data-i="${i}">${ico('pin')}<span><b>${esc(x.name)}</b><small>${esc(x.sub)}</small></span></button>`).join(''):'<button disabled><span><small>No places found</small></span></button>';
+}
+$('#q').addEventListener('input',e=>{clearTimeout(qt);const q=e.target.value.trim();if(q.length<3){$('#res').innerHTML='';return}qt=setTimeout(()=>search(q),500)});
+$('#q').addEventListener('keydown',e=>{if(e.key==='Enter'){clearTimeout(qt);const q=e.target.value.trim();if(q.length>1)search(q)}});
+function setDest(d){S.dest=d;RES=[];$('#res').innerHTML='';$('#q').value=d.name;$('#q').blur();findRoute()}
+
+/* ---------- community reports (police, traffic, …) ---------- */
+let reports=[];
+const fresh=r=>TYPES[r.type]&&isFinite(r.lat)&&isFinite(r.lon)&&Date.now()-r.t<TYPES[r.type].ttl*60000;
+const normRep=r=>({id:String(r.id),type:r.type,lat:+r.lat,lon:+r.lon,t:Date.parse(r.updated_at||r.created_at)||Date.now(),up:r.confirms||1});
+async function loadReports(){
+  if(sb){try{const since=new Date(Date.now()-12*3600e3).toISOString();const {data,error}=await sb.from('reports').select('*').gte('updated_at',since).limit(500);if(!error)reports=(data||[]).map(normRep).filter(fresh)}catch(e){}}
+  else reports=(LS.get('tn_reports',[])||[]).filter(fresh);
+  renderReports();
+}
+const mk={};
+function renderReports(){
+  if(!map)return;
+  reports=reports.filter(fresh);
+  const ids=new Set(reports.map(r=>r.id));
+  for(const k in mk)if(!ids.has(k)){mk[k].remove();delete mk[k]}
+  for(const r of reports){
+    if(mk[r.id])continue;
+    const el=document.createElement('button');el.className='pin';el.style.background=TYPES[r.type].c;el.innerHTML=ricon(r.type);el.setAttribute('aria-label',TYPES[r.type].n);
+    el.addEventListener('click',e=>{e.stopPropagation();openPin(r.id)});
+    mk[r.id]=new maplibregl.Marker({element:el,anchor:'bottom-left'}).setLngLat([r.lon,r.lat]).addTo(map);
+  }
+  drawZones();
+}
+function circle(ll,r){const pts=[];for(let k=0;k<=28;k++){const a=k/28*2*Math.PI;pts.push([ll[0]+(r*Math.sin(a))/(111320*Math.cos(rad(ll[1]))),ll[1]+(r*Math.cos(a))/110540])}return pts}
+function drawZones(){const s=mapReady&&map.getSource('zones');if(!s)return;s.setData({type:'FeatureCollection',features:reports.filter(r=>set.avoid[r.type]).map(r=>({type:'Feature',properties:{c:TYPES[r.type].c},geometry:{type:'Polygon',coordinates:[circle([r.lon,r.lat],set.radius)]}}))})}
+function openReport(){sheet(`<h2>Report on the road</h2><div class="rgrid">${Object.keys(TYPES).map(k=>`<button data-act="rep:${k}"><i style="background:${TYPES[k].c}">${ricon(k)}</i>${TYPES[k].n}</button>`).join('')}</div><p class="hint" style="padding:14px 0 0">The report is placed where you are now. Other riders see it on their map.</p>`)}
+async function addReport(type){
+  closeSheet();
+  if(!S.pos){toast('Waiting for GPS…');return}
+  if(sb&&!ME){showAuth('signup');return}
+  const r={type,lat:S.pos[1],lon:S.pos[0]};
+  if(sb){const {data,error}=await sb.from('reports').insert(r).select().single();if(error){toast('Report not sent. Try again.');return}reports.push(normRep(data))}
+  else{reports.push({...r,id:Date.now().toString(36),t:Date.now(),up:1});LS.set('tn_reports',reports)}
+  const last=reports[reports.length-1];S.alerted.add(last.id);
+  renderReports();vibrate(60);toast(TYPES[type].n+' reported. Thanks!');
+}
+async function confirmRep(id,still){
+  const r=reports.find(x=>x.id===id);if(!r)return;
+  if(sb){
+    if(!ME){showAuth('signup');return}
+    if(still){r.t=Date.now();r.up++;await sb.from('reports').update({confirms:r.up,updated_at:new Date().toISOString()}).eq('id',id)}
+    else{reports=reports.filter(x=>x.id!==id);await sb.from('reports').delete().eq('id',id)}
+  }else{
+    if(still){r.t=Date.now();r.up++}else reports=reports.filter(x=>x.id!==id);
+    LS.set('tn_reports',reports);
+  }
+  toast(still?'Thanks, confirmed.':'Removed. Thanks!');renderReports();
+}
+let pinId=null;
+function openPin(id){
+  const r=reports.find(x=>x.id===id);if(!r)return;pinId=id;
+  sheet(`<div class="eav"><span class="rgrid"><i style="background:${TYPES[r.type].c}">${ricon(r.type)}</i></span><div><h2 style="margin:0">${TYPES[r.type].n}</h2><p class="meta">Reported ${ago(r.t)} ago${r.up>1?' · '+r.up+' confirmations':''}${S.pos?' · '+fmtD(dist(S.pos,[r.lon,r.lat]))+' away':''}</p></div></div><div class="row2"><button class="btn pri full" data-act="pin:yes">Still there</button><button class="btn full" data-act="pin:no">Gone</button></div>`);
+}
+
+/* ---------- routing ---------- */
+function nogos(from,to){return reports.filter(r=>set.avoid[r.type]).filter(r=>{const p=[r.lon,r.lat];return dist(p,from)>set.radius+40&&dist(p,to)>set.radius+40}).slice(0,40)}
+let routing=false;
+async function findRoute(silent){
+  if(!S.dest||routing)return;routing=true;
+  if(!silent)toast('Finding a scooter route…');
+  const from=S.pos||mapCenter(),to=S.dest.ll,f6=n=>n.toFixed(6);
+  const base=`https://brouter.de/brouter?lonlats=${f6(from[0])},${f6(from[1])}|${f6(to[0])},${f6(to[1])}&profile=${set.profile}&alternativeidx=0&format=geojson`;
+  const ng=nogos(from,to),tries=[];
+  if(ng.length)tries.push({u:base+'&nogos='+ng.map(r=>`${f6(r.lon)},${f6(r.lat)},${set.radius}`).join('|'),n:ng.length});
+  tries.push({u:base,n:0});
+  let coords=null,avoided=0;
+  for(const t of tries){try{const r=await fetch(t.u);if(!r.ok)throw 0;const j=await r.json();coords=j.features[0].geometry.coordinates.map(c=>[c[0],c[1]]);avoided=t.n;break}catch(e){}}
+  if(!coords){try{const r=await fetch(`https://routing.openstreetmap.de/routed-bike/route/v1/driving/${f6(from[0])},${f6(from[1])};${f6(to[0])},${f6(to[1])}?overview=full&geometries=geojson`);const j=await r.json();coords=j.routes[0].geometry.coordinates}catch(e){}}
+  routing=false;
+  if(!coords||coords.length<2){toast('Couldn\'t find a route. Try again.');return}
+  buildRoute(coords,avoided);
+  if(!silent&&!S.nav&&map){
+    const b=new maplibregl.LngLatBounds(coords[0],coords[0]);coords.forEach(c=>b.extend(c));
+    S.follow=false;$('#recenter').classList.remove('hide');
+    map.fitBounds(b,{padding:{top:120,bottom:Math.round(innerHeight*.38),left:50,right:70},pitch:S.p3d?35:0,bearing:0,duration:800});
+  }
+  showCard();
+}
+function findTurns(c,cum){
+  const out=[],n=c.length;
+  for(let i=1;i<n-1;i++){
+    let j=i-1;while(j>0&&cum[i]-cum[j]<12)j--;
+    let k=i+1;while(k<n-1&&cum[k]-cum[i]<12)k++;
+    if(cum[i]-cum[j]<4||cum[k]-cum[i]<4)continue;
+    const a=angDiff(bearing(c[j],c[i]),bearing(c[i],c[k]));
+    if(Math.abs(a)<35)continue;
+    const last=out[out.length-1];
+    if(last&&cum[i]-last.at<30){if(Math.abs(a)>Math.abs(last.a)){last.a=a;last.at=cum[i]}continue}
+    out.push({at:cum[i],a});
+  }
+  return out;
+}
+const turnText=a=>{const s=Math.abs(a),d=a>0?'right':'left';return s<60?'Keep '+d:s>135?'Sharp '+d:'Turn '+d};
+function nearest(p,lo,hi){const c=S.route.coords;let bi=lo,bd=1e12;for(let i=lo;i<hi;i++){const d=dist(p,c[i]);if(d<bd){bd=d;bi=i}}return{i:bi,d:bd}}
+function buildRoute(coords,avoided){
+  const cum=[0];for(let i=1;i<coords.length;i++)cum.push(cum[i-1]+dist(coords[i-1],coords[i]));
+  S.route={coords,cum,total:cum[cum.length-1],turns:findTurns(coords,cum),avoided};
+  S.idx=0;S.off=0;
+  S.route.onRoute=reports.filter(r=>nearest([r.lon,r.lat],0,coords.length).d<40).length;
+  drawRoute();document.body.classList.add('route');
+}
+function drawRoute(){const s=mapReady&&map.getSource('route');if(s)s.setData(S.route?{type:'Feature',properties:{},geometry:{type:'LineString',coordinates:S.route.coords}}:EMPTY)}
+function clearRoute(){S.route=null;S.dest=null;$('#q').value='';drawRoute();document.body.classList.remove('route');showCard()}
+function pointAt(r,d){const i=r.cum.findIndex(c=>c>=d);if(i===-1)return r.coords[r.coords.length-1];if(i===0)return r.coords[0];const seg=r.cum[i]-r.cum[i-1]||1,f=(d-r.cum[i-1])/seg,a=r.coords[i-1],b=r.coords[i];return[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f]}
+function nav(){
+  const r=S.route;if(!r||!S.pos)return;
+  const lo=Math.max(0,S.idx-10),hi=Math.min(r.coords.length,S.idx+150);
+  let n=nearest(S.pos,lo,hi);
+  if(n.d>60){const g=nearest(S.pos,0,r.coords.length);if(g.d<n.d)n=g}
+  S.idx=n.i;
+  const done=r.cum[n.i],rem=Math.max(0,r.total-done);
+  if(!S.nav)return;
+  if(dist(S.pos,r.coords[r.coords.length-1])<25){arrive();return}
+  const t=r.turns.find(t=>t.at>done+3);
+  if(t){$('#turn-a').style.transform=`rotate(${Math.max(-150,Math.min(150,t.a))}deg)`;$('#turn-d').textContent=fmtD(t.at-done);$('#turn-t').textContent=turnText(t.a)}
+  else{$('#turn-a').style.transform='none';$('#turn-d').textContent=fmtD(rem);$('#turn-t').textContent='Arrive at '+S.dest.name}
+  const secs=rem/(Math.max(S.speed*3.6,15)/3.6);
+  const e=$('#c-eta');if(e){e.textContent=fmtT(secs);$('#c-rem').textContent=fmtD(rem)+' · arrive '+clock(secs)}
+  if(n.d>45&&S.acc<35)S.off++;else S.off=0;
+  if(S.off>=3&&!S.demo&&Date.now()-S.lastReroute>20000){S.lastReroute=Date.now();S.off=0;toast('Rerouting…');findRoute(true)}
+}
+function checkAhead(){
+  if(!S.pos||(!S.nav&&S.speed<1.5))return;
+  for(const r of reports){
+    if(S.alerted.has(r.id))continue;
+    const p=[r.lon,r.lat],d=dist(S.pos,p);
+    let ahead=false,dd=d;
+    if(S.route&&S.nav){if(d<1500){const n=nearest(p,S.idx,Math.min(S.route.coords.length,S.idx+400));if(n.d<40){dd=S.route.cum[n.i]-S.route.cum[S.idx];ahead=dd>-5&&dd<400}}}
+    else ahead=d<300&&Math.abs(angDiff(S.head,bearing(S.pos,p)))<60;
+    if(ahead){S.alerted.add(r.id);showAlert(r,dd);break}
+  }
+}
+let at;
+function showAlert(r,dd){
+  S.alertId=r.id;
+  $('#al-ic').style.background=TYPES[r.type].c;$('#al-ic').innerHTML=ricon(r.type);
+  $('#al-txt b').textContent=TYPES[r.type].n+' in '+fmtD(Math.max(0,dd));
+  $('#al-txt span').textContent='Reported '+ago(r.t)+' ago'+(r.up>1?' · '+r.up+' confirmations':'');
+  $('#alert').classList.add('show');vibrate([180,90,180]);
+  clearTimeout(at);at=setTimeout(()=>$('#alert').classList.remove('show'),9000);
+}
+function startNav(){
+  if(!S.route)return;
+  S.nav=true;S.follow=true;$('#recenter').classList.add('hide');
+  S.trip={d:0,max:0,mt:0};S.alerted=new Set(reports.filter(r=>S.pos&&dist(S.pos,[r.lon,r.lat])<30).map(r=>r.id));
+  document.body.classList.add('nav');$('#res').innerHTML='';
+  wake();showCard();nav();hud();kick();
+}
+function stopNav(msg){
+  const t=S.trip;
+  S.nav=false;document.body.classList.remove('nav');
+  try{S.wake&&S.wake.release()}catch(e){}S.wake=null;
+  stopDemo();$('#alert').classList.remove('show');
+  clearRoute();
+  if(map)map.easeTo({pitch:S.p3d?45:0,bearing:0,zoom:16,padding:{top:0,bottom:0,left:0,right:0},duration:700});
+  S.cz=null;S.pad=0;setTimeout(kick,720);
+  if(t)toast(msg||`Ride: ${(t.d/1000).toFixed(1)} km · top speed ${Math.round(t.max)} km/h`);
+  hud();
+}
+function arrive(){stopNav(S.trip?`You've arrived! ${(S.trip.d/1000).toFixed(1)} km · top speed ${Math.round(S.trip.max)} km/h`:'You\'ve arrived!')}
+
+/* demo ride: simulated GPS along the route, to test at home */
+function startDemo(){
+  closeSheet();
+  if(!S.route){go('map');toast('Search a destination first, then start the demo.');return}
+  stopDemo();
+  S.demo={d:0,t:0,timer:0};S.prev=null;S.idx=0;
+  const tick=()=>{
+    const r=S.route;if(!r||!S.demo)return;
+    S.demo.t++;const v=(22+6*Math.sin(S.demo.t/7)+Math.random()*2)/3.6;
+    S.demo.d=Math.min(r.total,S.demo.d+v);
+    const a=pointAt(r,S.demo.d),b=pointAt(r,Math.min(r.total,S.demo.d+10));
+    onFix({coords:{longitude:a[0],latitude:a[1],accuracy:5,speed:v,heading:dist(a,b)>1?bearing(a,b):S.head},timestamp:Date.now()},true);
+  };
+  go('map');if(!S.nav)startNav();
+  S.demo.timer=setInterval(tick,1000);tick();
+  toast('Demo ride started (simulated GPS).');
+}
+function stopDemo(){if(S.demo){clearInterval(S.demo.timer);S.demo=null;S.prev=null}}
+
+/* ---------- bottom card on the map ---------- */
+function showCard(){
+  const c=$('#mcard'),r=S.route;
+  if(S.nav&&r){
+    c.innerHTML=`<div class="ncard"><div><b class="eta" id="c-eta">${fmtT(r.total/(20/3.6))}</b><small id="c-rem">${fmtD(r.total)}</small></div><button class="btn bad" data-act="stop">Stop</button></div>`;
+  }else if(r&&S.dest){
+    const tags=(r.avoided?`<span class="tag">Avoiding ${r.avoided} report${r.avoided>1?'s':''}</span>`:'')+(r.onRoute?`<span class="tag w">${r.onRoute} report${r.onRoute>1?'s':''} on the way</span>`:'');
+    c.innerHTML=`<h3>${esc(S.dest.name)}</h3><p class="meta">${S.dest.sub?esc(S.dest.sub)+' · ':''}${fmtD(r.total)} by scooter</p><div class="eta2"><b>${fmtT(r.total/(20/3.6))}</b>${tags}</div><div class="row2"><button class="btn pri full" data-act="startnav">Start</button><button class="btn" data-act="cancel">Close</button></div>`;
+  }else c.innerHTML='';
+  c.classList.toggle('hide',!c.innerHTML);
+  requestAnimationFrame(()=>document.documentElement.style.setProperty('--ch',(c.classList.contains('hide')?0:c.offsetHeight)+'px'));
+}
+
+/* ================= RIDE-OUTS ================= */
+let RIDES=[],rideAt=null,rideScope='near',RNEW=null,rideDel=null;
+async function loadRides(){
+  const box=$('#rlist');
+  if(!sb){$('#rwhere').textContent='';box.innerHTML=NOSRV();return}
+  if(!RIDES.length)box.innerHTML='<div class="empty"><p>Loading ride-outs…</p></div>';
+  const since=new Date(Date.now()-3*3600e3).toISOString();
+  const {data,error}=await sb.from('rides').select('*,host:profiles(id,username,display_name,avatar_url),ride_members(user_id)').gte('starts_at',since).order('starts_at',{ascending:true}).limit(300);
+  if(error){box.innerHTML=emptyHTML('Couldn\'t load ride-outs','Check your connection and try again.');return}
+  RIDES=data||[];renderRides();
+}
+function renderRides(){
+  const c=rideAt?rideAt.ll:(S.pos||mapCenter());
+  let list=RIDES.map(r=>Object.assign({},r,{km:dist(c,[r.lon,r.lat])/1000}));
+  if(rideScope==='near')list=list.filter(r=>r.km<=60);
+  $('#c-near').classList.toggle('on',rideScope==='near');$('#c-all').classList.toggle('on',rideScope==='all');
+  $('#c-near').textContent=rideAt?'Near '+rideAt.name:'Near me';
+  $('#rwhere').textContent=rideScope==='near'?`Within 60 km${rideAt?' of '+rideAt.name:' of you'} · ${list.length} upcoming`:`${list.length} upcoming ride-outs`;
+  const box=$('#rlist');
+  if(!list.length){box.innerHTML=emptyHTML('No ride-outs here yet','Create one and invite your friends.','<button class="btn pri" data-act="newride">Create a ride-out</button>');return}
+  box.innerHTML=list.map(rideHTML).join('');
+}
+function rideHTML(r){
+  const d=new Date(r.starts_at),m=r.ride_members||[],joined=!!ME&&m.some(x=>x.user_id===ME.id),host=r.host||{},mine=!!ME&&host.id===ME.id;
+  return `<article class="rcard"><div class="rdate"><small>${esc(d.toLocaleDateString(undefined,{month:'short'}))}</small><b>${d.getDate()}</b></div><div>
+  <h3>${esc(r.title)}</h3>
+  <p class="meta">${ico('clock')}${esc(fmtDay(d))} at ${fmtHM(d)}</p>
+  <p class="meta">${ico('pin')}${esc(r.place||'Meeting point')} · ${r.km<1?'under 1':Math.round(r.km)} km</p>
+  <p class="meta">${ico('people')}${m.length} going · ${esc(LEVELS[r.level]||LEVELS.chill)} · by <button data-act="user" data-uid="${esc(host.id)}" style="font-weight:600">@${esc(host.username||'rider')}</button></p>
+  ${r.description?`<p class="rdesc">${esc(r.description)}</p>`:''}
+  <div class="ract"><button class="btn sm ${joined?'':'pri'}" data-act="join" data-id="${esc(r.id)}">${joined?'Going':'Join'}</button><button class="btn sm" data-act="rmap" data-id="${esc(r.id)}">Route there</button>${mine?`<button class="btn sm" data-act="rdel" data-id="${esc(r.id)}">Cancel ride-out</button>`:''}</div></div></article>`;
+}
+let rqt;
+$('#rq').addEventListener('input',e=>{clearTimeout(rqt);const q=e.target.value.trim();if(!q){rideAt=null;renderRides();return}if(q.length<3)return;rqt=setTimeout(()=>rideSearch(q),700)});
+$('#rq').addEventListener('keydown',e=>{if(e.key==='Enter'){clearTimeout(rqt);const q=e.target.value.trim();if(q)rideSearch(q);e.target.blur()}});
+async function rideSearch(q){const g=await geocode(q);if(g==null){toast('Search isn\'t reachable right now.');return}if(!g.length){toast('Place not found.');return}rideAt={name:g[0].name,ll:g[0].ll};rideScope='near';renderRides()}
+function newRide(){
+  if(needAuth())return;
+  const d=new Date(Date.now()+86400e3),ds=`${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`;
+  RNEW={ll:null};
+  sheet(`<h2>Create a ride-out</h2><form id="rform" novalidate>
+  <label class="field"><span>Title</span><input class="inp" id="rt" maxlength="60" placeholder="Sunday city ride"></label>
+  <div class="two"><label class="field"><span>Date</span><input class="inp" type="date" id="rd" value="${ds}"></label><label class="field"><span>Time</span><input class="inp" type="time" id="rh" value="18:00"></label></div>
+  <label class="field"><span>Meeting point</span><input class="inp" id="rp" maxlength="80" placeholder="Address or place"></label>
+  <button type="button" class="btn sm" data-act="rhere" style="margin:-4px 0 14px">${ico('locate')}Use my location</button>
+  <label class="field"><span>Pace</span><select class="inp" id="rl"><option value="chill">Chill</option><option value="normal">Normal</option><option value="fast">Fast</option></select></label>
+  <label class="field"><span>Details</span><textarea class="inp" id="rx" maxlength="400" placeholder="Route, stops, what to bring"></textarea></label>
+  <p class="err" id="rerr"></p><button class="btn pri full" id="rgo">Create ride-out</button></form>`);
+  $('#rp').addEventListener('input',()=>{RNEW.ll=null});
+  $('#rform').addEventListener('submit',e=>{e.preventDefault();createRide()});
+}
+async function createRide(){
+  const err=$('#rerr'),b=$('#rgo');err.textContent='';b.disabled=true;
+  try{
+    const title=$('#rt').value.trim();if(!title)throw new Error('Give your ride-out a title.');
+    let ll=RNEW.ll,place=$('#rp').value.trim();
+    if(!ll){if(!place)throw new Error('Add a meeting point.');const g=await geocode(place);if(g==null)throw new Error('Search isn\'t reachable right now. Try again.');if(!g.length)throw new Error('Meeting point not found. Try another address.');ll=g[0].ll}
+    const when=new Date($('#rd').value+'T'+$('#rh').value);
+    if(isNaN(when.getTime()))throw new Error('Check the date and time.');
+    const {data,error}=await sb.from('rides').insert({host:ME.id,title,description:$('#rx').value.trim(),starts_at:when.toISOString(),lat:ll[1],lon:ll[0],place:place||'My location',level:$('#rl').value}).select().single();
+    if(error)throw error;
+    await sb.from('ride_members').insert({ride_id:data.id,user_id:ME.id});
+    closeSheet();toast('Ride-out created');rideScope='near';rideAt=null;$('#rq').value='';loadRides();
+  }catch(x){err.textContent=x.message||'Could not create the ride-out.'}
+  b.disabled=false;
+}
+async function toggleJoin(id){
+  if(needAuth())return;
+  const r=RIDES.find(x=>String(x.id)===String(id));if(!r)return;
+  const m=r.ride_members||(r.ride_members=[]),on=m.some(x=>x.user_id===ME.id);
+  if(on){r.ride_members=m.filter(x=>x.user_id!==ME.id);renderRides();await sb.from('ride_members').delete().eq('ride_id',r.id).eq('user_id',ME.id)}
+  else{m.push({user_id:ME.id});renderRides();const q=await sb.from('ride_members').insert({ride_id:r.id,user_id:ME.id});if(!q.error)toast('You\'re going!')}
+}
+
+/* ================= VIDEOS ================= */
+let feedMode='foryou',feedKey=null,LIKED=new Set(),muted=true,vio=null,mt;
+function openVideos(){const k=feedMode+(ME?ME.id:'');if(k!==feedKey)loadFeed();else playVisible()}
+async function loadFeed(){
+  feedKey=feedMode+(ME?ME.id:'');
+  const box=$('#feed');
+  $$('#vtop button').forEach(b=>b.classList.toggle('on',b.dataset.act==='feed:'+feedMode));
+  const empty=h=>{box.innerHTML=`<div class="vempty">${h}</div>`};
+  if(!sb){empty(NOSRV());return}
+  empty('<div class="empty"><p>Loading videos…</p></div>');
+  let q=sb.from('videos').select('id,url,caption,created_at,user_id,profiles(id,username,display_name,avatar_url),likes(count)').order('created_at',{ascending:false}).limit(40);
+  if(feedMode==='following'){
+    if(!ME){empty(NEEDACC('follow riders and see their videos'));return}
+    if(!FOLLOWING.size){empty(emptyHTML('You don\'t follow anyone yet','Follow riders from For you to see their videos here.'));return}
+    q=q.in('user_id',[...FOLLOWING]);
+  }
+  const {data,error}=await q;
+  if(error){empty(emptyHTML('Couldn\'t load videos','Check your connection and try again.'));return}
+  const vids=data||[];
+  vids.forEach(v=>{if(v.profiles)PC.set(v.profiles.id,Object.assign({},PC.get(v.profiles.id),v.profiles))});
+  LIKED=new Set();
+  if(ME&&vids.length){const l=await sb.from('likes').select('video_id').eq('user_id',ME.id).in('video_id',vids.map(v=>v.id));(l.data||[]).forEach(x=>LIKED.add(String(x.video_id)))}
+  if(!vids.length){empty(emptyHTML('No videos yet','Be the first to post a ride.','<button class="btn pri" data-act="upload">Post a video</button>'));return}
+  box.innerHTML=vids.map(vidHTML).join('');box.scrollTop=0;watchVideos();
+}
+function vidHTML(v){
+  const p=v.profiles||{id:v.user_id},n=(v.likes&&v.likes[0]&&v.likes[0].count)||0,mine=!!ME&&ME.id===v.user_id,fol=FOLLOWING.has(v.user_id),id=String(v.id);
+  return `<article class="vit" data-id="${esc(id)}">
+  <video src="${esc(v.url)}" playsinline loop muted preload="metadata"></video><div class="vshade"></div>
+  <div class="vrail">
+    <button class="vav" data-act="user" data-uid="${esc(p.id)}" aria-label="Open profile">${av(p,50)}${!mine&&!fol?`<span class="vplus" data-act="follow" data-uid="${esc(p.id)}" aria-label="Follow">+</span>`:''}</button>
+    <button data-act="like" data-id="${esc(id)}" class="${LIKED.has(id)?'liked':''}" aria-label="Like">${ico('heart')}<span>${n}</span></button>
+    ${mine?'':`<button data-act="msg" data-uid="${esc(p.id)}" aria-label="Message">${ico('chat')}<span>Message</span></button>`}
+    <button data-act="share" aria-label="Share">${ico('share')}<span>Share</span></button>
+  </div>
+  <div class="vinfo"><b data-act="user" data-uid="${esc(p.id)}">@${esc(p.username||'rider')}</b>${v.caption?`<p>${esc(v.caption)}</p>`:''}</div></article>`;
+}
+function watchVideos(){
+  if(vio)vio.disconnect();
+  vio=new IntersectionObserver(es=>es.forEach(e=>{const v=e.target.querySelector('video');if(!v)return;if(e.isIntersecting&&TAB==='videos'){v.muted=muted;v.play().catch(()=>{})}else v.pause()}),{root:$('#feed'),threshold:.65});
+  $$('#feed .vit').forEach(el=>vio.observe(el));
+}
+function pauseVideos(){$$('#feed video').forEach(v=>v.pause())}
+function playVisible(){const f=$('#feed'),h=f.clientHeight;$$('#feed .vit').forEach(el=>{const v=el.querySelector('video');if(Math.abs(el.offsetTop-f.scrollTop)<h*.35){v.muted=muted;v.play().catch(()=>{})}})}
+function toggleMute(){muted=!muted;$$('#feed video').forEach(v=>v.muted=muted);const m=$('#vmute');m.innerHTML=ico(muted?'mute':'sound');m.classList.remove('hide');clearTimeout(mt);mt=setTimeout(()=>m.classList.add('hide'),700)}
+async function toggleLike(id,btn){
+  if(needAuth())return;
+  const on=LIKED.has(id),sp=btn.querySelector('span'),n=+sp.textContent||0;
+  if(on){LIKED.delete(id);btn.classList.remove('liked');sp.textContent=Math.max(0,n-1);await sb.from('likes').delete().eq('user_id',ME.id).eq('video_id',id)}
+  else{LIKED.add(id);btn.classList.add('liked');sp.textContent=n+1;vibrate(20);await sb.from('likes').insert({user_id:ME.id,video_id:id})}
+}
+async function toggleFollow(uid){
+  if(needAuth()||!uid||uid===ME.id)return;
+  const on=FOLLOWING.has(uid);
+  if(on){FOLLOWING.delete(uid);await sb.from('follows').delete().eq('follower',ME.id).eq('followee',uid)}
+  else{FOLLOWING.add(uid);const r=await sb.from('follows').insert({follower:ME.id,followee:uid});if(r.error&&r.error.code!=='23505'){FOLLOWING.delete(uid);toast('Couldn\'t follow. Try again.');return}}
+  const p=PC.get(uid);toast((on?'Unfollowed ':'Following ')+(p?'@'+p.username:''));
+  if(!on)$$('.vplus').forEach(x=>{if(x.dataset.uid===uid)x.remove()});
+  $$('[data-fol]').forEach(b=>{if(b.dataset.fol===uid){const f=FOLLOWING.has(uid);b.textContent=f?'Following':(b.dataset.lab||'Follow');b.classList.toggle('pri',!f)}});
+}
+function openUpload(){
+  if(needAuth())return;
+  sheet(`<h2>Post a video</h2><label class="pick" id="upl"><input type="file" accept="video/*" id="upf" hidden>${ico('videos')}<b>Choose a video</b><small>From your phone · up to 50 MB</small></label><video id="upv" class="hide" playsinline muted loop></video><label class="field"><span>Caption</span><textarea class="inp" id="upc" maxlength="300" placeholder="Where did you ride?"></textarea></label><button class="btn pri full" data-act="post" id="upb" disabled>Post</button>`);
+  $('#upf').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;if(f.size>50*1024*1024){toast('That video is over 50 MB. Pick a shorter clip.');e.target.value='';return}const v=$('#upv');v.src=URL.createObjectURL(f);v.classList.remove('hide');v.play().catch(()=>{});$('#upl').classList.add('hide');$('#upb').disabled=false});
+}
+async function uploadFile(file,prefix){
+  const ext=((file.name||'').split('.').pop()||'').toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,5)||(file.type.split('/')[1]||'bin').slice(0,5);
+  const path=`${ME.id}/${prefix}-${Date.now()}.${ext}`;
+  const {error}=await sb.storage.from('media').upload(path,file,{contentType:file.type||undefined,cacheControl:'31536000',upsert:false});
+  if(error)throw error;
+  return sb.storage.from('media').getPublicUrl(path).data.publicUrl;
+}
+async function shrink(file,max){
+  try{const bmp=await createImageBitmap(file);const k=Math.min(1,max/Math.max(bmp.width,bmp.height));const c=document.createElement('canvas');c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.86));return blob?new File([blob],'img.jpg',{type:'image/jpeg'}):file}catch(e){return file}
+}
+async function postVideo(){
+  const f=$('#upf').files[0];if(!f)return;
+  const b=$('#upb');b.disabled=true;b.textContent='Uploading…';
+  try{
+    const url=await uploadFile(f,'video');
+    const r=await sb.from('videos').insert({user_id:ME.id,url,caption:$('#upc').value.trim()});
+    if(r.error)throw r.error;
+    closeSheet();toast('Video posted');feedMode='foryou';feedKey=null;
+    if(TAB==='videos')loadFeed();else if(TAB==='profile')renderProfile();else go('videos');
+  }catch(x){toast('Upload failed: '+(x.message||'try again'));b.disabled=false;b.textContent='Post'}
+}
+async function shareApp(){
+  const url=location.origin+location.pathname;
+  try{if(navigator.share){await navigator.share({title:'TrottiNav',text:'Ride with me on TrottiNav',url});return}}catch(e){return}
+  try{await navigator.clipboard.writeText(url);toast('Link copied')}catch(e){toast(url)}
+}
+
+/* ================= MESSAGES ================= */
+let chan=null,CHAT=null,chatPoll=0,fqt;
+async function loadInbox(){
+  const box=$('#ibody');
+  if(!sb){box.innerHTML=NOSRV();return}
+  if(!ME){box.innerHTML=NEEDACC('add friends and message them');return}
+  if($('#fq').value.trim().length>=2)return findPeople($('#fq').value);
+  if(!box.querySelector('.row,.crow'))box.innerHTML='<div class="empty"><p>Loading…</p></div>';
+  const {data}=await sb.from('messages').select('*').or(`sender.eq.${ME.id},recipient.eq.${ME.id}`).order('created_at',{ascending:false}).limit(500);
+  const last=new Map();
+  (data||[]).forEach(m=>{const peer=m.sender===ME.id?m.recipient:m.sender;if(!last.has(peer))last.set(peer,m)});
+  await getProfiles([...last.keys(),...FOLLOWING]);
+  const read=LS.get('tn_read',{}),contacts=[...FOLLOWING].map(id=>PC.get(id)).filter(Boolean);
+  let h='<div class="sec">Contacts</div>';
+  h+=contacts.length?`<div class="crow">${contacts.map(p=>`<button data-act="msg" data-uid="${esc(p.id)}">${av(p,56)}<span>${esc(nameOf(p))}</span></button>`).join('')}</div>`:'<p class="hint">Search a username above to add friends.</p>';
+  h+='<div class="sec">Chats</div>';
+  h+=last.size?[...last].map(([peer,m])=>{const p=PC.get(peer)||{id:peer,username:'rider'},unread=m.recipient===ME.id&&Date.parse(m.created_at)>(read[peer]||0);return `<button class="row" data-act="msg" data-uid="${esc(peer)}">${av(p,52)}<span class="t"><b>${esc(nameOf(p))}</b><small class="${unread?'unr':''}">${m.sender===ME.id?'You: ':''}${esc(m.body)}</small></span><time>${ago(Date.parse(m.created_at))}</time>${unread?'<i class="dot"></i>':''}</button>`}).join(''):'<p class="hint">No chats yet. Tap a contact to start one.</p>';
+  box.innerHTML=h;
+}
+$('#fq').addEventListener('input',e=>{clearTimeout(fqt);fqt=setTimeout(()=>findPeople(e.target.value),350)});
+async function findPeople(raw){
+  if(!sb||!ME){loadInbox();return}
+  const q=String(raw).toLowerCase().replace(/[^a-z0-9_.]/g,'');
+  if(q.length<2){$('#ibody').innerHTML='';loadInbox();return}
+  const {data}=await sb.from('profiles').select('id,username,display_name,avatar_url').ilike('username',`%${q}%`).neq('id',ME.id).limit(20);
+  (data||[]).forEach(p=>PC.set(p.id,Object.assign({},PC.get(p.id),p)));
+  $('#ibody').innerHTML='<div class="sec">Riders</div>'+((data||[]).map(p=>{const f=FOLLOWING.has(p.id);return `<div class="row">${av(p,48)}<span class="t" data-act="user" data-uid="${esc(p.id)}"><b>${esc(nameOf(p))}</b><small>@${esc(p.username)}</small></span><button class="btn sm ${f?'':'pri'}" data-act="follow" data-uid="${esc(p.id)}" data-fol="${esc(p.id)}" data-lab="Add">${f?'Following':'Add'}</button><button class="btn sm" data-act="msg" data-uid="${esc(p.id)}">Message</button></div>`}).join('')||'<p class="hint">No riders found with that name.</p>');
+}
+function markRead(uid){const r=LS.get('tn_read',{});r[uid]=Date.now();LS.set('tn_read',r)}
+async function openChat(uid){
+  if(needAuth()||!uid||uid===ME.id)return;
+  const p=(await getProfile(uid))||{id:uid,username:'rider'};
+  CHAT={uid,lastIn:0,seen:new Set()};
+  const c=$('#chat');
+  c.innerHTML=`<header class="chead"><button class="ib" data-act="chatclose" aria-label="Back">${ico('back')}</button><button class="cwho" data-act="user" data-uid="${esc(uid)}">${av(p,40)}<span><b>${esc(nameOf(p))}</b><small>@${esc(p.username||'')}</small></span></button></header><div id="msgs"><p class="hint">Loading…</p></div><form class="comp" id="cform"><input id="cin" placeholder="Message" autocomplete="off" maxlength="2000" enterkeyhint="send" aria-label="Message"><button aria-label="Send">${ico('send')}</button></form>`;
+  c.classList.add('on');
+  $('#cform').addEventListener('submit',e=>{e.preventDefault();sendMsg()});
+  const {data}=await sb.from('messages').select('*').or(`and(sender.eq.${ME.id},recipient.eq.${uid}),and(sender.eq.${uid},recipient.eq.${ME.id})`).order('created_at',{ascending:true}).limit(300);
+  if(!CHAT||CHAT.uid!==uid)return;
+  $('#msgs').innerHTML='';
+  (data||[]).forEach(addBubble);
+  if(!(data||[]).length)$('#msgs').innerHTML='<p class="hint center">Say hi to start the chat.</p>';
+  markRead(uid);scrollChat();
+  clearInterval(chatPoll);chatPoll=setInterval(pollChat,5000);
+}
+function closeChat(){$('#chat').classList.remove('on');CHAT=null;clearInterval(chatPoll);if(TAB==='inbox')loadInbox()}
+function addBubble(m){
+  if(!CHAT||CHAT.seen.has(m.id))return;CHAT.seen.add(m.id);
+  const box=$('#msgs');const h=box.querySelector('.hint');if(h)h.remove();
+  const d=document.createElement('div');d.className='bub'+(m.sender===ME.id?' mine':'');d.textContent=m.body;
+  const t=document.createElement('time');t.textContent=fmtHM(new Date(m.created_at));d.appendChild(t);box.appendChild(d);
+  if(m.sender===CHAT.uid&&typeof m.id==='number')CHAT.lastIn=Math.max(CHAT.lastIn,m.id);
+}
+const scrollChat=()=>{const b=$('#msgs');if(b)b.scrollTop=b.scrollHeight};
+async function sendMsg(){
+  const i=$('#cin'),body=i.value.trim();if(!body||!CHAT)return;i.value='';
+  const uid=CHAT.uid;
+  addBubble({id:'t'+Date.now(),sender:ME.id,recipient:uid,body,created_at:new Date().toISOString()});scrollChat();
+  const {data,error}=await sb.from('messages').insert({sender:ME.id,recipient:uid,body}).select().single();
+  if(error){toast('Message not sent. Check your connection.');return}
+  if(CHAT&&CHAT.uid===uid)CHAT.seen.add(data.id);
+}
+async function pollChat(){
+  if(!CHAT||!sb||!ME)return;
+  const {data}=await sb.from('messages').select('*').eq('sender',CHAT.uid).eq('recipient',ME.id).gt('id',CHAT.lastIn).order('created_at',{ascending:true});
+  if(data&&data.length){data.forEach(addBubble);scrollChat();markRead(CHAT.uid)}
+}
+function startInbox(){
+  if(!sb||!ME||chan)return;
+  try{chan=sb.channel('inbox-'+ME.id).on('postgres_changes',{event:'INSERT',schema:'public',table:'messages',filter:'recipient=eq.'+ME.id},pl=>onIncoming(pl.new)).subscribe()}catch(e){}
+}
+function stopInbox(){try{if(chan&&sb)sb.removeChannel(chan)}catch(e){}chan=null}
+async function onIncoming(m){
+  if(!m||!ME)return;
+  if(CHAT&&CHAT.uid===m.sender){addBubble(m);scrollChat();markRead(m.sender);return}
+  const p=await getProfile(m.sender);toast('New message from '+nameOf(p));vibrate(40);
+  if(TAB==='inbox')loadInbox();else $('#ibadge').classList.remove('hide');
+}
+
+/* ================= PROFILE ================= */
+const ACC=['#1A73E8','#0B8043','#D93025','#E37400','#7B61FF','#101418'];
+const WALL=['#1A73E8','#0B8043','#D93025','#E37400','#263238','#00897B'];
+async function renderProfile(){
+  const box=$('#pbody');
+  if(!sb||!ME){box.innerHTML=`<header class="head"><h1>Profile</h1><button class="ib" data-act="settings" aria-label="Settings">${ico('gear')}</button></header>`+(sb?NEEDACC('get your own profile, post videos and chat'):NOSRV());return}
+  if(!box.querySelector('.wall'))box.innerHTML='<div class="empty"><p>Loading…</p></div>';
+  box.innerHTML=await profileHTML(ME,true);
+}
+async function profileHTML(p,mine){
+  const [a,b,v]=await Promise.all([
+    sb.from('follows').select('follower',{count:'exact',head:true}).eq('followee',p.id),
+    sb.from('follows').select('followee',{count:'exact',head:true}).eq('follower',p.id),
+    sb.from('videos').select('id,url,caption').eq('user_id',p.id).order('created_at',{ascending:false}).limit(60)]);
+  const vids=v.data||[],f=FOLLOWING.has(p.id);
+  const wall=p.wallpaper_url?`background-image:url("${encodeURI(p.wallpaper_url).replace(/"/g,'%22')}")`:`background-color:${safeColor(p.wallpaper_color)}`;
+  return `<div class="wall" style="${esc(wall)}">${mine?`<button class="ib wbtn" data-act="settings" aria-label="Settings">${ico('gear')}</button>`:''}</div>
+  <div class="pmain">${av(p,92)}
+    <h2 class="pname">${esc(nameOf(p))}</h2><p class="puser">@${esc(p.username)}</p>
+    ${p.bio?`<p class="pbio">${esc(p.bio)}</p>`:''}
+    ${p.scooter?`<span class="pscoot">${ico('scooter')}${esc(p.scooter)}</span>`:''}
+    <div class="stats"><div><b>${a.count||0}</b><span>Followers</span></div><div><b>${b.count||0}</b><span>Following</span></div><div><b>${vids.length}</b><span>Videos</span></div></div>
+    <div class="pact">${mine?`<button class="btn full" data-act="editprof">Edit profile</button><button class="btn" data-act="upload">${ico('plus')}Video</button><button class="btn" data-act="share" aria-label="Share TrottiNav">${ico('share')}</button>`:`<button class="btn ${f?'':'pri'} full" data-act="follow" data-uid="${esc(p.id)}" data-fol="${esc(p.id)}">${f?'Following':'Follow'}</button><button class="btn full" data-act="msg" data-uid="${esc(p.id)}">Message</button>`}</div>
+  </div>
+  <div class="grid3">${vids.map(x=>`<button data-act="playv" data-url="${esc(x.url)}" aria-label="Play video"><video src="${esc(x.url)}#t=0.5" muted playsinline preload="metadata"></video></button>`).join('')}</div>
+  ${vids.length?'':`<p class="hint center" style="padding:24px 16px">${mine?'Your videos will show here.':'No videos yet.'}</p>`}`;
+}
+async function openUser(uid){
+  if(!sb||!uid)return;
+  if(ME&&uid===ME.id){$('#user').classList.remove('on');closeChat();go('profile');return}
+  const u=$('#user');
+  u.innerHTML=`<button class="ib uback" data-act="userclose" aria-label="Back">${ico('back')}</button><div class="ubody"><p class="hint" style="padding-top:80px">Loading…</p></div>`;
+  u.classList.add('on');
+  const p=await getProfile(uid);
+  const body=u.querySelector('.ubody');if(!body)return;
+  body.innerHTML=p?await profileHTML(p,false):emptyHTML('Rider not found','This account may have been deleted.');
+}
+function editProfile(){
+  if(needAuth())return;
+  EDIT={avatar:null,wall:null,wallColor:safeColor(ME.wallpaper_color),clearWall:false,accent:safeColor(ME.accent)};
+  sheet(`<h2>Edit profile</h2>
+  <div class="eav"><span id="eavp">${av(ME,76)}</span><label class="btn sm">Change photo<input type="file" accept="image/*" id="efa" hidden></label></div>
+  <label class="field"><span>Name</span><input class="inp" id="en" maxlength="40" value="${esc(ME.display_name||'')}"></label>
+  <label class="field"><span>Username</span><input class="inp" id="eu" maxlength="20" autocapitalize="off" spellcheck="false" value="${esc(ME.username)}"></label>
+  <label class="field"><span>Bio</span><textarea class="inp" id="eb" maxlength="160">${esc(ME.bio||'')}</textarea></label>
+  <label class="field"><span>My scooter</span><input class="inp" id="es" maxlength="40" placeholder="e.g. Xiaomi 4 Pro" value="${esc(ME.scooter||'')}"></label>
+  <div class="field"><span>Profile wallpaper</span><div class="swatches" id="ewc">${WALL.map(c=>`<button type="button" class="sw ${c===EDIT.wallColor&&!ME.wallpaper_url?'on':''}" style="background-color:${c}" data-act="ewall" data-c="${c}" aria-label="Wallpaper color"></button>`).join('')}<label class="sw ${ME.wallpaper_url?'on':''}" id="ewup" aria-label="Upload a wallpaper photo"${ME.wallpaper_url?` style="background-image:url(&quot;${esc(encodeURI(ME.wallpaper_url))}&quot;)"`:''}>${ME.wallpaper_url?'':ico('plus')}<input type="file" accept="image/*" id="efw" hidden></label></div></div>
+  <div class="field"><span>App color</span><div class="swatches">${ACC.map(c=>`<button type="button" class="sw ${c===EDIT.accent?'on':''}" style="background-color:${c}" data-act="eacc" data-c="${c}" aria-label="App color"></button>`).join('')}</div></div>
+  <p class="err" id="eerr"></p><button class="btn pri full" data-act="saveprof" id="esave">Save</button>`);
+  $('#efa').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;EDIT.avatar=f;$('#eavp').innerHTML=`<img class="av" style="width:76px;height:76px" alt="" src="${URL.createObjectURL(f)}">`});
+  $('#efw').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;EDIT.wall=f;EDIT.clearWall=false;$$('#ewc .sw').forEach(s=>s.classList.remove('on'));const l=$('#ewup');l.classList.add('on');l.style.backgroundImage=`url("${URL.createObjectURL(f)}")`;const i=l.querySelector('svg');if(i)i.remove()});
+}
+async function saveProfile(){
+  const b=$('#esave'),err=$('#eerr');b.disabled=true;b.textContent='Saving…';err.textContent='';
+  try{
+    const u=$('#eu').value.trim().toLowerCase();
+    if(!/^[a-z0-9_.]{3,20}$/.test(u))throw new Error('Username: 3 to 20 letters, numbers, dots or underscores.');
+    const up={display_name:$('#en').value.trim(),username:u,bio:$('#eb').value.trim(),scooter:$('#es').value.trim(),accent:EDIT.accent,wallpaper_color:EDIT.wallColor};
+    if(EDIT.avatar)up.avatar_url=await uploadFile(await shrink(EDIT.avatar,512),'avatar');
+    if(EDIT.wall)up.wallpaper_url=await uploadFile(await shrink(EDIT.wall,1400),'wall');
+    else if(EDIT.clearWall)up.wallpaper_url=null;
+    const {data,error}=await sb.from('profiles').update(up).eq('id',ME.id).select().single();
+    if(error)throw new Error(error.code==='23505'?'That username is taken.':error.message);
+    ME=data;PC.set(ME.id,ME);closeSheet();renderProfile();toast('Profile saved');
+  }catch(x){err.textContent=x.message||'Could not save.';b.disabled=false;b.textContent='Save'}
+}
+
+/* ---------- settings & install ---------- */
+let BIP=null;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();BIP=e});
+const standalone=(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true;
+function openSettings(){
+  sheet(`<h2>Settings</h2>
+  <div class="sec0">Routes</div>
+  <label class="srow"><span>Route style</span><select class="inp" id="sprof"><option value="fastbike">Fastest</option><option value="trekking">Balanced</option><option value="safety">Safest</option></select></label>
+  <label class="srow"><span>Keep away from reports by</span><select class="inp" id="srad"><option value="50">50 m</option><option value="80">80 m</option><option value="120">120 m</option><option value="200">200 m</option></select></label>
+  <div class="sec0">Avoid on my routes</div>
+  <div class="avgrid">${Object.keys(TYPES).map(k=>`<label class="ck"><input type="checkbox" data-av="${k}" ${set.avoid[k]?'checked':''}>${TYPES[k].n}</label>`).join('')}</div>
+  <div class="sec0">App</div>
+  ${standalone?'':`<button class="srow" data-act="install"><span>Install on my home screen</span>${ico('chev')}</button>`}
+  <button class="srow" data-act="share"><span>Share TrottiNav with friends</span>${ico('chev')}</button>
+  <button class="srow" data-act="demo"><span>Test with a demo ride</span>${ico('chev')}</button>
+  ${ME?'<button class="srow bad" data-act="signout"><span>Sign out</span></button>':(sb?`<button class="srow" data-act="auth"><span>Sign in or create account</span>${ico('chev')}</button>`:'')}
+  <p class="hint" style="padding:14px 0 0">TrottiNav 2.0 · Map data © OpenStreetMap contributors</p>`);
+  $('#sprof').value=set.profile;$('#srad').value=String(set.radius);
+}
+$('#sheet').addEventListener('change',e=>{
+  const t=e.target;let reroute=false;
+  if(t.dataset.av){set.avoid[t.dataset.av]=t.checked;reroute=true}
+  else if(t.id==='sprof'){set.profile=t.value;reroute=true}
+  else if(t.id==='srad'){set.radius=+t.value;reroute=true}
+  else return;
+  saveSet();drawZones();if(reroute&&S.route&&!S.nav)findRoute(true);
+});
+function showInstall(){
+  const ios=/iphone|ipad|ipod/i.test(navigator.userAgent);
+  sheet(`<h2>Install TrottiNav</h2><p>Add it to your home screen. It then opens full screen, like a normal app.</p>${BIP?'<button class="btn pri full" data-act="bip" style="margin-bottom:14px">Install now</button>':''}<ol class="steps">${ios?'<li>Open this page in <b>Safari</b>.</li><li>Tap the <b>Share</b> button.</li><li>Tap <b>Add to Home Screen</b>, then <b>Add</b>.</li>':'<li>Open this page in <b>Chrome</b>.</li><li>Tap the <b>⋮</b> menu at the top right.</li><li>Tap <b>Install app</b> or <b>Add to Home screen</b>.</li>'}</ol><p class="hint" style="padding:0">Then always open TrottiNav from its icon.</p><button class="btn full" data-act="close" style="margin-top:14px">Got it</button>`);
+}
+
+/* ================= ONE CLICK HANDLER ================= */
+document.addEventListener('click',async e=>{
+  const tb=e.target.closest('#tabs button');if(tb){go(tb.dataset.tab);return}
+  if(e.target.tagName==='VIDEO'&&e.target.closest('#feed')){toggleMute();return}
+  const b=e.target.closest('[data-act]');if(!b)return;
+  const [a,arg]=b.dataset.act.split(':'),uid=b.dataset.uid,id=b.dataset.id;
+  switch(a){
+    case 'close':closeSheet();break;
+    case 'auth':closeSheet();showAuth('signup');break;
+    case 'authmode':showAuth(authMode==='signup'?'signin':'signup');break;
+    case 'authclose':$('#auth').classList.add('hide');break;
+    case 'settings':openSettings();break;
+    case 'report':openReport();break;
+    case 'rep':addReport(arg);break;
+    case 'pin':closeSheet();confirmRep(pinId,arg==='yes');break;
+    case 'al':$('#alert').classList.remove('show');if(S.alertId)confirmRep(S.alertId,arg==='yes');break;
+    case 'pick':{const x=RES[+b.dataset.i];if(x)setDest(x);break}
+    case '3d':S.p3d=!S.p3d;LS.set('tn_3d',S.p3d);apply3D();if(map&&!(S.follow&&(S.nav||S.speed>1.4)))map.easeTo({pitch:S.p3d?45:0,duration:500});kick();break;
+    case 'recenter':recenter();break;
+    case 'startnav':startNav();break;
+    case 'stop':stopNav();break;
+    case 'cancel':clearRoute();break;
+    case 'newride':newRide();break;
+    case 'rhere':if(S.pos){RNEW.ll=S.pos.slice();$('#rp').value='My current location'}else toast('Waiting for GPS…');break;
+    case 'join':toggleJoin(id);break;
+    case 'rmap':{const r=RIDES.find(x=>String(x.id)===String(id));if(r){go('map');setDest({name:r.title,sub:r.place||'',ll:[r.lon,r.lat]})}break}
+    case 'rdel':rideDel=id;sheet('<h2>Cancel this ride-out?</h2><p>It will be removed for everyone who joined.</p><div class="row2"><button class="btn bad full" data-act="rdelok">Cancel ride-out</button><button class="btn full" data-act="close">Keep it</button></div>');break;
+    case 'rdelok':closeSheet();{const r=await sb.from('rides').delete().eq('id',rideDel);toast(r.error?'Couldn\'t cancel it.':'Ride-out cancelled');loadRides()}break;
+    case 'rnear':rideScope='near';renderRides();break;
+    case 'rall':rideScope='all';renderRides();break;
+    case 'feed':feedMode=arg;loadFeed();break;
+    case 'upload':openUpload();break;
+    case 'post':postVideo();break;
+    case 'like':toggleLike(id,b);break;
+    case 'follow':toggleFollow(uid);break;
+    case 'msg':$('#user').classList.remove('on');pauseVideos();openChat(uid);break;
+    case 'share':shareApp();break;
+    case 'user':pauseVideos();openUser(uid);break;
+    case 'userclose':$('#user').classList.remove('on');if(TAB==='videos')playVisible();break;
+    case 'chatclose':closeChat();break;
+    case 'playv':sheet(`<video class="pv" src="${esc(b.dataset.url)}" controls autoplay playsinline loop></video>`);break;
+    case 'editprof':editProfile();break;
+    case 'saveprof':saveProfile();break;
+    case 'ewall':EDIT.wallColor=b.dataset.c;EDIT.wall=null;EDIT.clearWall=true;$$('#ewc .sw').forEach(s=>s.classList.toggle('on',s===b));break;
+    case 'eacc':EDIT.accent=b.dataset.c;document.documentElement.style.setProperty('--acc',EDIT.accent);$$('[data-act="eacc"]').forEach(s=>s.classList.toggle('on',s===b));break;
+    case 'signout':closeSheet();await sb.auth.signOut();await setSession(null);toast('Signed out');break;
+    case 'install':showInstall();break;
+    case 'bip':if(BIP){BIP.prompt();BIP=null;closeSheet()}break;
+    case 'demo':startDemo();break;
+  }
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeSheet();$('#user').classList.remove('on')}});
+window.addEventListener('hashchange',fromHash);
+
+/* ================= START ================= */
+applyMe();hud();showCard();startGPS();loadReports();initAuth();
+setInterval(loadReports,30000);
+fromHash();
+if(!standalone&&!LS.get('tn_inst2',false)&&/iphone|ipad|ipod|android/i.test(navigator.userAgent)){LS.set('tn_inst2',true);setTimeout(showInstall,1800)}
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
