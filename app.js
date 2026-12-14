@@ -227,7 +227,9 @@ function startGPS(){
 function onFix(p,demo){
   if(S.demo&&!demo)return;
   const c=p.coords,t=p.timestamp||Date.now(),ll=[c.longitude,c.latitude],acc=c.accuracy||50;
-  let v=(typeof c.speed==='number'&&isFinite(c.speed)&&c.speed>=0)?c.speed:null; // GPS doppler speed, like Waze
+  let v=(typeof c.speed==='number'&&isFinite(c.speed)&&c.speed>=0)?c.speed:null; // satellite (Doppler) speed, like Waze
+  S.src=v==null?'calc':'sat';
+  S.fixes=(S.fixes||[]).filter(x=>t-x<10000);S.fixes.push(t);
   if(S.prev){
     const dt=(t-S.prev.t)/1000,d=dist(S.prev.ll,ll);
     if(dt<=0)return;
@@ -237,15 +239,16 @@ function onFix(p,demo){
     if(S.trip&&acc<35&&d<250){S.trip.d+=d;if(v>0.8)S.trip.mt+=dt}
   }
   if(typeof c.heading==='number'&&isFinite(c.heading)&&(v||0)>1.4)S.head=c.heading;
-  v=v||0;if(v<0.5)v=0;
-  S.speed=v===0?(S.speed<1.5?0:S.speed*0.3):S.speed*0.2+v*0.8;
+  v=v||0;if(v<0.3)v=0;
+  S.raw=v;
+  S.speed=S.src==='sat'?v:(v===0?(S.speed<1.5?0:S.speed*0.3):S.speed*0.5+v*0.5);
   S.acc=acc;S.lastFix=Date.now();S.prev={ll,t};S.pos=ll;
   if(S.trip)S.trip.max=Math.max(S.trip.max,S.speed*3.6);
   if(S.lastFix-S.saved>15000){S.saved=S.lastFix;LS.set('tn_last',ll)}
   moveTo(ll);nav();checkAhead();fetchLimit();hud();
 }
 /* if fixes stop coming (you stopped), bring the speed down instead of freezing it */
-setInterval(()=>{if(S.lastFix&&Date.now()-S.lastFix>2500&&S.speed>0){S.speed=S.speed<1?0:S.speed*0.55;hud()}},1000);
+setInterval(()=>{if(S.lastFix&&Date.now()-S.lastFix>3000&&S.speed>0){S.speed=S.speed<1?0:S.speed*0.55;hud()}},1000);
 
 /* smooth movement between GPS fixes */
 let anim=null,raf=0;
@@ -297,10 +300,28 @@ function hud(){
   $('#spv').textContent=Math.round(k);
   $('#speed').classList.toggle('over',over);
   const lv=$('#limv');lv.textContent=L||'';lv.classList.toggle('hide',!L);
-  $('#gpsw').classList.toggle('hide',!S.pos||S.acc<=30);
+  const g=$('#gpsw');g.textContent='Weak GPS ± '+Math.round(Math.min(S.acc,999))+' m';g.classList.toggle('hide',!S.pos||S.acc<=25);
   if(over&&!S.over)vibrate([250,100,250]);
   S.over=over;
   if(S.nav||S.speed>1.7)wake();
+}
+
+/* ---------- live GPS details ---------- */
+let sdTimer=0;
+function speedInfo(){
+  sheet(`<h2>Speed</h2><div class="sdbig"><b id="sd-v">0.0</b><span>km/h</span></div>
+  <div class="sdgrid"><div><span>Source</span><b id="sd-src">–</b></div><div><span>GPS updates</span><b id="sd-hz">–</b></div><div><span>Accuracy</span><b id="sd-acc">–</b></div><div><span>Last update</span><b id="sd-age">–</b></div></div>
+  <p class="hint" style="padding:0">Phones receive a new satellite reading about once per second. No phone can go faster, Waze included. For the most accurate speed, ride outside with a clear view of the sky and keep the screen on.</p>`);
+  const up=()=>{
+    if(!$('#sd-v')){clearInterval(sdTimer);return}
+    const n=(S.fixes||[]).filter(x=>Date.now()-x<10000).length;
+    $('#sd-v').textContent=(S.speed*3.6).toFixed(1);
+    $('#sd-src').textContent=!S.pos?'Waiting for GPS':S.src==='sat'?'Satellite speed':'Calculated from position';
+    $('#sd-hz').textContent=n>1?(n/10).toFixed(1)+' per second':'–';
+    $('#sd-acc').textContent=S.pos?'± '+Math.round(S.acc)+' m':'–';
+    $('#sd-age').textContent=S.lastFix?((Date.now()-S.lastFix)/1000).toFixed(1)+' s ago':'–';
+  };
+  clearInterval(sdTimer);sdTimer=setInterval(up,200);up();
 }
 
 /* ---------- road speed limits (OpenStreetMap) ---------- */
@@ -910,6 +931,7 @@ document.addEventListener('click',async e=>{
     case 'authmode':showAuth(authMode==='signup'?'signin':'signup');break;
     case 'authclose':$('#auth').classList.add('hide');break;
     case 'settings':openSettings();break;
+    case 'speedinfo':speedInfo();break;
     case 'report':openReport();break;
     case 'rep':addReport(arg);break;
     case 'pin':closeSheet();confirmRep(pinId,arg==='yes');break;
