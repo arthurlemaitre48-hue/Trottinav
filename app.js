@@ -24,7 +24,7 @@ function trNode(r){
 if(FRL){trNode(document.body);new MutationObserver(ms=>{for(const m of ms){if(m.type==='characterData')trText(m.target);else m.addedNodes.forEach(trNode)}}).observe(document.body,{childList:true,subtree:true,characterData:true})}
 
 /* ---------- always the latest version ---------- */
-const APP_VERSION='10';
+const APP_VERSION='11';
 async function checkUpdate(){try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const v=String((await r.json()).version);if(v&&v!==APP_VERSION&&sessionStorage.getItem('tn_upd')!==v){sessionStorage.setItem('tn_upd',v);location.reload()}}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkUpdate()});
 setInterval(checkUpdate,10*60*1000);setTimeout(checkUpdate,3000);
@@ -412,7 +412,8 @@ async function fetchLimit(){
 /* ---------- search places (near you first, typo-tolerant) ---------- */
 const norm=x=>String(x||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
 function tri(x){x='  '+norm(x)+' ';const o=new Set();for(let i=0;i<x.length-2;i++)o.add(x.slice(i,i+3));return o}
-function simil(q,t){const A=tri(q),B=tri(t);if(!A.size||!B.size)return 0;let n=0;for(const x of A)if(B.has(x))n++;const nq=norm(q),nt=norm(t);return Math.min(1,2*n/(A.size+B.size)+(nt.startsWith(nq)||nt.includes(' '+nq)?.3:0))}
+function sim0(q,t){const A=tri(q),B=tri(t);if(!A.size||!B.size)return 0;let n=0;for(const x of A)if(B.has(x))n++;const nq=norm(q),nt=norm(t);return Math.min(1,2*n/(A.size+B.size)+(nt.startsWith(nq)||nt.includes(' '+nq)?.3:0))}
+function simil(q,t){const nq=norm(q),nt=norm(t);let best=sim0(nq,nt);const qw=nq.split(' ').length,tw=nt.split(' ');if(tw.length>qw)for(let i=0;i+qw<=tw.length;i++)best=Math.max(best,sim0(nq,tw.slice(i,i+qw).join(' '))*.95);return best}
 const inBE=c=>!!c&&c[0]>2.4&&c[0]<6.5&&c[1]>49.4&&c[1]<51.6;
 async function getJSON(u,ms=7000){const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),ms);try{const r=await fetch(u,{signal:ac.signal});if(!r.ok)throw new Error(r.status);return await r.json()}finally{clearTimeout(tm)}}
 async function geocode(q){
@@ -427,7 +428,7 @@ async function geocode(q){
   const out=[];
   for(const x of [...(n||[]),...(p||[])]){if(!x.ll||!isFinite(x.ll[0])||!isFinite(x.ll[1]))continue;if(out.some(y=>dist(y.ll,x.ll)<120&&norm(y.name)===norm(x.name)))continue;out.push(x)}
   const be=inBE(c);
-  for(const x of out){x.km=dist(c,x.ll)/1000;x.sc=simil(q,x.name)*1.3+simil(q,x.name+' '+x.sub)*.6-Math.log10(1+x.km)*.5-(be&&x.cc&&x.cc!=='be'?.35:0)}
+  for(const x of out){x.km=dist(c,x.ll)/1000;x.sc=simil(q,x.name)*1.3+simil(q,x.name+' '+x.sub)*.6-Math.log10(1+x.km)*.5-(be&&x.cc&&x.cc!=='be'?.35:0)-(be&&x.km>60?.3:0)}
   out.sort((a,b)=>b.sc-a.sc);
   return out.slice(0,8);
 }
