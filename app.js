@@ -24,7 +24,7 @@ function trNode(r){
 if(FRL){trNode(document.body);new MutationObserver(ms=>{for(const m of ms){if(m.type==='characterData')trText(m.target);else m.addedNodes.forEach(trNode)}}).observe(document.body,{childList:true,subtree:true,characterData:true})}
 
 /* ---------- always the latest version ---------- */
-const APP_VERSION='14';
+const APP_VERSION='15';
 async function checkUpdate(){try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const v=String((await r.json()).version);if(v&&v!==APP_VERSION&&sessionStorage.getItem('tn_upd')!==v){sessionStorage.setItem('tn_upd',v);location.reload()}}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkUpdate()});
 setInterval(checkUpdate,10*60*1000);setTimeout(checkUpdate,3000);
@@ -440,7 +440,19 @@ function compassStart(){
 }
 // compass when you're standing or going slowly; GPS direction when riding (more reliable at speed)
 function useCompass(){return CP.h!=null&&Date.now()-CP.t<2000&&(S.vNow??S.speed)<2.2}
-addEventListener('pointerdown',()=>{if(!CP.on)compassStart();if(!SP.mo.on)motionStart()},{passive:true});
+// ask for the phone sensors automatically: Android allows them straight away; iPhone shows "Allow / Don't allow" on the first tap
+function sensorsAsk(){if(!CP.on)compassStart();if(!SP.mo.on)motionStart()}
+['touchend','click'].forEach(ev=>addEventListener(ev,sensorsAsk,{passive:true}));
+function sensorBanner(){
+  const need=(window.DeviceMotionEvent&&typeof DeviceMotionEvent.requestPermission==='function')||(window.DeviceOrientationEvent&&typeof DeviceOrientationEvent.requestPermission==='function');
+  if(!need||!/iPhone|iPad|Macintosh/.test(navigator.userAgent)||LS.get('tn_sens',0))return;
+  const b=document.createElement('div');b.id='sensb';
+  b.style.cssText='position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 90px);z-index:60;background:#fff;border-radius:16px;box-shadow:0 8px 30px rgba(0,0,0,.25);padding:14px 16px;font:15px/1.35 system-ui;color:#202124;display:flex;gap:12px;align-items:center';
+  b.innerHTML=`<span style="flex:1">${L('Allow the phone sensors for a precise speed and a scooter that turns with your phone.','Autorise les capteurs du téléphone pour une vitesse précise et une trottinette qui tourne avec ton téléphone.')}</span><button style="border:0;background:#1A73E8;color:#fff;font-weight:700;border-radius:12px;padding:10px 14px;font-size:15px">${L('Allow','Autoriser')}</button>`;
+  b.querySelector('button').onclick=()=>{sensorsAsk();LS.set('tn_sens',1);b.remove()};
+  document.body.appendChild(b);
+}
+setTimeout(sensorBanner,1500);
 
 /* smooth movement between GPS fixes */
 let anim=null,raf=0;
