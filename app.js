@@ -24,7 +24,7 @@ function trNode(r){
 if(FRL){trNode(document.body);new MutationObserver(ms=>{for(const m of ms){if(m.type==='characterData')trText(m.target);else m.addedNodes.forEach(trNode)}}).observe(document.body,{childList:true,subtree:true,characterData:true})}
 
 /* ---------- always the latest version ---------- */
-const APP_VERSION='16';
+const APP_VERSION='17';
 async function checkUpdate(){try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const v=String((await r.json()).version);if(v&&v!==APP_VERSION&&sessionStorage.getItem('tn_upd')!==v){sessionStorage.setItem('tn_upd',v);location.reload()}}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkUpdate()});
 setInterval(checkUpdate,10*60*1000);setTimeout(checkUpdate,3000);
@@ -249,10 +249,47 @@ if(window.maplibregl){
     map.addSource('route',{type:'geojson',data:EMPTY});
     map.addLayer({id:'route-case',type:'line',source:'route',layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':'#0d47a1','line-width':12}});
     map.addLayer({id:'route-line',type:'line',source:'route',layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':'#4285F4','line-width':8}});
+    // arrows along the route
+    try{
+      const c=document.createElement('canvas');c.width=c.height=48;const x=c.getContext('2d');x.translate(24,24);x.fillStyle='#fff';
+      x.beginPath();x.moveTo(11,0);x.lineTo(-7,-10);x.lineTo(-2.5,0);x.lineTo(-7,10);x.closePath();x.fill();
+      map.addImage('route-arrow',x.getImageData(0,0,48,48),{pixelRatio:2});
+      map.addLayer({id:'route-arrows',type:'symbol',source:'route',layout:{'symbol-placement':'line','symbol-spacing':84,'icon-image':'route-arrow','icon-size':.62,'icon-allow-overlap':true,'icon-ignore-placement':true}});
+    }catch(e){}
+    // cycle paths in green, under the labels: where a scooter is safest
+    try{
+      const firstSym=(lays.find(l=>l.type==='symbol')||{}).id;
+      if(map.getSource('openmaptiles')){
+        const f=['all',['==',['get','class'],'path'],['==',['get','subclass'],'cycleway']];
+        map.addLayer({id:'cyc-case',type:'line',source:'openmaptiles','source-layer':'transportation',minzoom:12.5,filter:f,layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#ffffff','line-opacity':.9,'line-width':['interpolate',['exponential',1.4],['zoom'],12.5,1.8,18,8.5]}},firstSym);
+        map.addLayer({id:'cyc-line',type:'line',source:'openmaptiles','source-layer':'transportation',minzoom:12.5,filter:f,layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#1fa463','line-width':['interpolate',['exponential',1.4],['zoom'],12.5,.9,18,4.6]}},firstSym);
+      }
+    }catch(e){}
+    // fewer shop icons when zoomed out, so streets and your route stay readable
+    try{lays.forEach(l=>{if(l['source-layer']==='poi'&&l.type==='symbol'&&!/transit|rail|station|subway|bus/.test(l.id)){const mx=l.maxzoom||24;if(mx>16)map.setLayerZoomRange(l.id,Math.max(l.minzoom||0,16),mx)}})}catch(e){}
+    // the 3D scooter
+    try{
+      if(window.TNScooter){
+        sc3d=TNScooter.create(map);
+        sc3d.onFade=a=>{if(meEl)meEl.style.opacity=String(Math.max(0,1-a))};
+        map.addLayer(sc3d);
+        if(S.shown)kick();
+      }
+    }catch(e){sc3d=null;if(meEl)meEl.style.opacity='1'}
     mapReady=true;apply3D();drawZones();drawRoute();
+    // keep the number of map pins small: only what is near the screen
+    let mvT=0;map.on('moveend',()=>{if(mvT)return;mvT=setTimeout(()=>{mvT=0;renderReports(true);renderMapData()},700)});
+    // north button
+    const nb=$('#north');
+    if(nb){nb.setAttribute('aria-label',L('Face north','Nord en haut'));
+      const upd=()=>{const b=map.getBearing();nb.classList.toggle('hide',Math.abs(b)<1.5||(S.follow&&(S.nav||S.speed>1.4)));$('#north svg').style.transform='rotate('+(-b)+'deg)'};
+      map.on('rotate',upd);map.on('rotateend',upd);}
   });
-  map.on('error',e=>{const m=String((e&&e.error&&e.error.message)||'');if(/style|Failed to fetch/i.test(m))toast('Map is not loading. Check your connection.')});
+  let errAt=0;map.on('error',e=>{const m=String((e&&e.error&&e.error.message)||'');if(/style|Failed to fetch/i.test(m)&&Date.now()-errAt>20000){errAt=Date.now();toast(L('Map is not loading. Check your connection.','La carte ne charge pas. Vérifie ta connexion.'))}});
   map.on('dragstart',()=>{S.follow=false;$('#recenter').classList.remove('hide')});
+  // pinch-zoom while riding: keep your zoom instead of snapping back
+  map.on('zoomstart',e=>{if(e.originalEvent&&S.follow)S.userZoom=true});
+  map.on('zoomend',e=>{if(!S.userZoom)return;S.userZoom=false;if(S.cz!=null){S.cz=map.getZoom();S.zoff=Math.max(-3,Math.min(3.5,S.cz-(17.6-Math.min(1.5,S.speed*3.6/28))))}});
 }else{
   $('#map').innerHTML='<div class="empty"><h3>Map unavailable</h3><p>Check your internet connection, then reopen TrottiNav.</p></div>';
 }
@@ -264,8 +301,8 @@ function apply3D(){
 
 /* the rider: a small scooter seen from above */
 const SCOOTER='<svg viewBox="0 0 64 64" aria-hidden="true"><circle class="halo" cx="32" cy="32" r="30"/><ellipse cx="34" cy="34.5" rx="9.5" ry="24" fill="rgba(0,0,0,.2)"/><rect x="28" y="45" width="8" height="13" rx="4" fill="#20262d"/><rect x="28" y="7" width="8" height="13" rx="4" fill="#20262d"/><rect class="deck" x="24.5" y="18" width="15" height="31" rx="6.5" stroke="#fff" stroke-width="2.6"/><rect x="28.5" y="36" width="7" height="8" rx="2" fill="rgba(255,255,255,.4)"/><rect x="29.8" y="12" width="4.4" height="10" rx="2" fill="#fff"/><rect x="17" y="10.5" width="30" height="5.2" rx="2.6" fill="#20262d" stroke="#fff" stroke-width="1.6"/></svg>';
-let me=null,meAdded=false;
-if(map){const el=document.createElement('div');el.className='me';el.innerHTML=SCOOTER;me=new maplibregl.Marker({element:el,rotationAlignment:'map',pitchAlignment:'map'})}
+let me=null,meAdded=false,sc3d=null,meEl=null;
+if(map){const el=document.createElement('div');el.className='me';el.innerHTML=SCOOTER;meEl=el;me=new maplibregl.Marker({element:el,rotationAlignment:'map',pitchAlignment:'map'})}
 
 /* long-press or right-click a spot to route there */
 let lp;
@@ -318,7 +355,7 @@ function posKF(ll,t,acc){
   PK.n++;
   const vx=PK.x[0].v,vy=PK.x[1].v,va=PK.x[0].P[1][1]+PK.x[1].P[1][1];
   const sd=Math.sqrt(va/2),vr=Math.hypot(vx,vy),v=vr<Math.min(1.4,.6+.8*sd)?0:vr;
-  return PK.n<3?null:{v,sd}
+  return PK.n<3?null:{v,sd,dir:vr>.9?(Math.atan2(vx,vy)*180/Math.PI+360)%360:null,p:[PK.o[0]+PK.x[0].p/(111320*Math.cos(PK.o[1]*Math.PI/180)),PK.o[1]+PK.x[1].p/111320]}
 }
 function onFix(p,demo){
   if(S.demo&&!demo)return;
@@ -330,11 +367,15 @@ function onFix(p,demo){
     dt=(t-S.prev.t)/1000;d=dist(S.prev.ll,ll);
     if(dt<=0)return;
     if(d/dt>45&&acc>15&&SP.rej<3){SP.rej++;return} // ignore GPS jumps (but never get stuck)
+    if(acc>90&&S.acc<30&&now-S.lastFix<8000&&SP.rej<4){SP.rej++;return} // a weak fix after good ones is usually a cell-tower guess
     SP.rej=0;
     if(d>Math.max(3,acc*0.4)&&!useCompass())S.head=bearing(S.prev.ll,ll);
     if(S.trip&&acc<35&&d<250){S.trip.d+=d;if(SP.v>0.8)S.trip.mt+=dt}
   }
   const ps=posKF(ll,t,acc);
+  S.fixAge=Math.max(0,Math.min(1,(now-t)/1000));
+  S.kfPos=ps?ps.p:ll;                       // smoothed position, used to draw the scooter
+  if(ps&&ps.dir!=null)S.mdir=ps.dir;else if(!ps||ps.v<.6)S.mdir=null;   // direction you are really moving in
   // pick the measurement
   let z=null,R=1,src='calc';
   if(dop!=null){
@@ -428,8 +469,9 @@ const CP={on:false,asking:false,h:null,t:0};
 function compassStart(){
   if(CP.on||!('DeviceOrientationEvent' in window))return;
   const scr=()=>((screen.orientation&&screen.orientation.angle)||window.orientation||0);
-  const set=h=>{if(h==null||!isFinite(h))return;h=(h+scr()+360)%360;CP.h=CP.h==null?h:(CP.h+angDiff(CP.h,h)*.35+360)%360;CP.t=Date.now();
-    if(useCompass()){S.head=CP.h;kick()}};
+  const set=h=>{if(h==null||!isFinite(h))return;h=(h+scr()+360)%360;const nh=CP.h==null?h:(CP.h+angDiff(CP.h,h)*.35+360)%360;CP.t=Date.now();
+    if(CP.h!=null&&Math.abs(angDiff(CP.h,nh))<.3)return; // too small to see: do not redraw the map
+    CP.h=nh;if(useCompass()){S.head=CP.h;kick()}};
   const go=()=>{if(CP.on)return;CP.on=true;
     if('ondeviceorientationabsolute' in window)addEventListener('deviceorientationabsolute',e=>{if(e.alpha!=null)set(360-e.alpha)},{passive:true});
     else addEventListener('deviceorientation',e=>{if(e.webkitCompassHeading!=null)set(e.webkitCompassHeading);else if(e.absolute&&e.alpha!=null)set(360-e.alpha)},{passive:true})};
@@ -454,24 +496,56 @@ function sensorBanner(){
 }
 setTimeout(sensorBanner,1500);
 
-/* smooth movement between GPS fixes */
-let anim=null,raf=0;
+/* smooth movement: the scooter glides between GPS fixes.
+   It is drawn a little ahead along your direction (so it never lags one fix behind), stays put when you
+   stand still (no GPS wandering) and sticks to the route while you navigate. */
+let raf=0,lastFr=0,hold=null;
+const DR_=Math.PI/180;
 function moveTo(ll){
   if(!map)return;
-  const now=Date.now(),gap=S.lastFixAt?now-S.lastFixAt:0;S.lastFixAt=now;
-  anim={from:S.shown||ll,to:ll,t0:performance.now(),dur:S.shown?Math.min(1200,Math.max(200,gap)):0};
-  if(!meAdded){me.setLngLat(ll).addTo(map);meAdded=true;if(!S.route)map.jumpTo({center:ll})}
-  if(!raf)raf=requestAnimationFrame(frame);
+  S.fixLL=S.kfPos||ll;S.fixT=performance.now()-(S.fixAge||0)*1000; // a fix is already a bit old when it reaches us
+  if(!meAdded){S.shown=ll.slice();me.setLngLat(ll).addTo(map);meAdded=true;if(!S.route)map.jumpTo({center:ll})}
+  kick();
 }
-function kick(){if(S.shown&&map){if(!anim)anim={from:S.shown,to:S.shown,t0:performance.now(),dur:0};if(!raf)raf=requestAnimationFrame(frame)}}
+function kick(){if(S.shown&&map&&!raf){lastFr=performance.now();raf=requestAnimationFrame(frame)}}
+function routeSnap(p){ // nearest point on the route + its direction
+  const r=S.route;if(!r||!S.nav)return null;
+  const c=r.coords,lo=Math.max(0,S.idx-3),hi=Math.min(c.length-1,S.idx+3),k=111320*Math.cos(p[1]*DR_);let best=null;
+  for(let i=lo;i<hi;i++){
+    const ax=(c[i][0]-p[0])*k,ay=(c[i][1]-p[1])*111320,dx=(c[i+1][0]-c[i][0])*k,dy=(c[i+1][1]-c[i][1])*111320,l2=dx*dx+dy*dy;
+    let u=l2?-(ax*dx+ay*dy)/l2:0;u=Math.max(0,Math.min(1,u));
+    const qx=ax+dx*u,qy=ay+dy*u,d=Math.hypot(qx,qy);
+    if(!best||d<best.d)best={d,pt:[p[0]+qx/k,p[1]+qy/111320],br:(Math.atan2(dx,dy)/DR_+360)%360}
+  }
+  return best;
+}
 function frame(now){
-  raf=0;if(!anim||!map)return;
-  const k=anim.dur?Math.min(1,(now-anim.t0)/anim.dur):1;
-  const p=[anim.from[0]+(anim.to[0]-anim.from[0])*k,anim.from[1]+(anim.to[1]-anim.from[1])*k];
+  raf=0;if(!map||!S.fixLL||!S.shown)return;
+  const dt=Math.min(.1,Math.max(.001,(now-lastFr)/1000));lastFr=now;
+  const v=S.vNow??S.speed,moving=v>.7;
+  // where you are right now
+  let t=S.fixLL,th=S.head;
+  if(moving){
+    const br=S.mdir!=null?S.mdir:(!useCompass()?S.head:null);
+    if(br!=null){const d=v*Math.min(1.5,(now-S.fixT)/1000+.12);t=[t[0]+d*Math.sin(br*DR_)/(111320*Math.cos(t[1]*DR_)),t[1]+d*Math.cos(br*DR_)/111320]}
+    hold=null;
+  }else{
+    if(!hold||dist(hold,t)>Math.max(7,S.acc*.9))hold=t;
+    t=hold;
+  }
+  const sn=routeSnap(t);
+  if(sn){const w=Math.max(0,Math.min(1,(20-sn.d)/10));
+    if(w>0){t=[t[0]+(sn.pt[0]-t[0])*w,t[1]+(sn.pt[1]-t[1])*w];if(v>1.5&&w>.5)th=sn.br}}
+  const k=1-Math.exp(-dt/(moving?.13:.3));
+  const far=dist(S.shown,t)>120;
+  const p=far?t:[S.shown[0]+(t[0]-S.shown[0])*k,S.shown[1]+(t[1]-S.shown[1])*k];
+  const hd=angDiff(S.mr==null?th:S.mr,th);
+  S.mr=S.mr==null?th:(S.mr+hd*(1-Math.exp(-dt/.09))+360)%360;
+  const lt=moving?Math.max(-11,Math.min(11,hd*.35)):0;S.lean=(S.lean||0)+(lt-(S.lean||0))*(1-Math.exp(-dt/.25));
   S.shown=p;
-  S.mr=S.mr==null?S.head:(S.mr+angDiff(S.mr,S.head)*0.18+360)%360;
   me.setLngLat(p).setRotation(S.mr);
-  let busy=k<1||Math.abs(angDiff(S.mr,S.head))>0.5;
+  if(sc3d&&sc3d.ok)sc3d.set(p,S.mr,S.lean);
+  let busy=moving||dist(p,t)>.03||Math.abs(hd)>.4||Math.abs(S.lean)>.3;
   if(S.follow&&TAB==='map'&&!document.hidden){
     const drive=S.nav||S.speed>1.4;
     const tpad=drive?Math.round(innerHeight*0.3):0;
@@ -479,14 +553,18 @@ function frame(now){
     const opt={center:p,padding:{top:S.pad,bottom:0,left:0,right:0}};
     if(drive){
       if(S.cz==null){S.cz=map.getZoom();S.cp=map.getPitch();S.cb=map.getBearing()}
-      const tz=17.6-Math.min(1.5,S.speed*3.6/28),tp=S.p3d?60:0;
-      S.cz+=(tz-S.cz)*0.08;S.cp+=(tp-S.cp)*0.12;S.cb=(S.cb+angDiff(S.cb,S.mr)*0.12+360)%360;
-      opt.zoom=S.cz;opt.pitch=S.cp;opt.bearing=S.cb;
-      if(Math.abs(tz-S.cz)>0.01||Math.abs(tp-S.cp)>0.3||Math.abs(angDiff(S.cb,S.mr))>0.3)busy=true;
+      if(!S.userZoom){
+        const tz=Math.max(14,Math.min(21,17.6-Math.min(1.5,S.speed*3.6/28)+(S.zoff||0))),tp=S.p3d?60:0;
+        S.cz+=(tz-S.cz)*0.08;S.cp+=(tp-S.cp)*0.12;S.cb=(S.cb+angDiff(S.cb,S.mr)*0.12+360)%360;
+        opt.zoom=S.cz;opt.pitch=S.cp;opt.bearing=S.cb;
+        if(Math.abs(tz-S.cz)>0.01||Math.abs(tp-S.cp)>0.3||Math.abs(angDiff(S.cb,S.mr))>0.3)busy=true;
+      }
     }else S.cz=null;
-    map.jumpTo(opt);
+    // only touch the camera when something changed, so a standing scooter costs no battery
+    const c=map.getCenter(),pd=map.getPadding?map.getPadding().top:0;
+    if(Math.abs(c.lng-p[0])>1e-8||Math.abs(c.lat-p[1])>1e-8||Math.abs(pd-S.pad)>.2||(opt.zoom!=null&&(Math.abs(map.getZoom()-opt.zoom)>1e-4||Math.abs(map.getPitch()-opt.pitch)>1e-3||Math.abs(map.getBearing()-opt.bearing)>1e-3)))map.jumpTo(opt);
   }
-  if(busy)raf=requestAnimationFrame(frame);else anim=null;
+  if(busy)raf=requestAnimationFrame(frame);
 }
 function recenter(){
   S.follow=true;$('#recenter').classList.add('hide');
@@ -511,7 +589,7 @@ function hud(){
 }
 
 /* ---------- live GPS details ---------- */
-let sdTimer=0;
+let sdTimer=0,sdN=0;
 function speedInfo(){
   const needAsk=typeof window.DeviceMotionEvent!=='undefined'&&typeof DeviceMotionEvent.requestPermission==='function'&&!SP.mo.on&&/iPhone|iPad|Macintosh/.test(navigator.userAgent);
   sheet(`<h2>${L('Speed','Vitesse')}</h2><div class="sdbig"><b id="sd-v">0.0</b><span>km/h</span></div>
@@ -520,15 +598,16 @@ function speedInfo(){
   <p class="hint" style="padding:0">${L('Your speed comes from the satellites (like Waze) and is filtered to remove GPS noise. Between satellite readings, TrottiNav predicts your speed 50 times per second, and uses the motion sensor once it has learned how your phone is mounted. For the best result, mount the phone on the handlebar and ride with a clear view of the sky.','Ta vitesse vient des satellites (comme Waze) et elle est filtrée pour enlever le bruit du GPS. Entre deux signaux, TrottiNav calcule ta vitesse 50 fois par seconde, et utilise le capteur de mouvement dès qu’il a appris comment ton téléphone est fixé. Pour le meilleur résultat, fixe le téléphone au guidon et roule à ciel ouvert.')}</p>`);
   const up=()=>{
     if(!$('#sd-v')){clearInterval(sdTimer);return}
-    const n=(S.fixes||[]).filter(x=>Date.now()-x<10000).length,M=SP.mo;
     $('#sd-v').textContent=dec(((S.vNow??S.speed)*3.6).toFixed(1));
+    if(sdN++%12)return;
+    const n=(S.fixes||[]).filter(x=>Date.now()-x<10000).length,M=SP.mo;
     $('#sd-src').textContent=!S.pos?L('Waiting for GPS','En attente du GPS'):S.src==='sat'?L('Satellite speed','Vitesse satellite'):L('From positions','Calculée (positions)');
     $('#sd-hz').textContent=n>1?dec((n/10).toFixed(1))+L(' per second',' par seconde'):'–';
     $('#sd-acc').textContent=S.pos?'± '+Math.round(S.acc)+' m':'–';
     $('#sd-age').textContent=S.lastFix?(a=>L(a+' s ago','il y a '+a+' s'))(dec(((Date.now()-S.lastFix)/1000).toFixed(1))):'–';
     $('#sd-mo').textContent=!M.on?L('Off','Désactivé'):motionAccel()!=null?L('Active','Actif'):L('Learning…','Apprentissage…');
   };
-  clearInterval(sdTimer);sdTimer=setInterval(up,20);up();
+  clearInterval(sdTimer);sdN=0;sdTimer=setInterval(up,20);up();
 }
 
 /* ---------- road speed limits (OpenStreetMap) ---------- */
@@ -666,10 +745,13 @@ async function loadMapData(force){
   MD=out;mdBusy=false;renderMapData();
   if(S.route&&!S.nav&&set.avoid.works)findRoute(true);
 }
+function inView(a,cap){ // the pins near the screen, closest first
+  const b=map.getBounds(),w=b.getWest(),e=b.getEast(),s=b.getSouth(),n=b.getNorth(),dx=(e-w)*.3,dy=(n-s)*.3,c=map.getCenter();
+  return a.filter(r=>r.lon>w-dx&&r.lon<e+dx&&r.lat>s-dy&&r.lat<n+dy).sort((p,q)=>Math.abs(p.lon-c.lng)+Math.abs(p.lat-c.lat)-Math.abs(q.lon-c.lng)-Math.abs(q.lat-c.lat)).slice(0,cap)}
 function renderMapData(){
-  if(!map)return;const ids=new Set(MD.map(r=>r.id));
+  if(!map)return;const vis=inView(MD,70),ids=new Set(vis.map(r=>r.id));
   for(const k in mdk)if(!ids.has(k)){mdk[k].remove();delete mdk[k]}
-  for(const r of MD){if(mdk[r.id])continue;const st=r.type==='station';
+  for(const r of vis){if(mdk[r.id])continue;const st=r.type==='station';
     const el=document.createElement('button');el.className='pin md'+(st?' st':'');el.style.background=st?'#2f6bff':TYPES.works.c;el.innerHTML=ricon(st?'police':'works');el.setAttribute('aria-label',st?L('Police station','Commissariat'):TYPES.works.n);
     el.addEventListener('click',e=>{e.stopPropagation();openMD(r.id)});
     mdk[r.id]=new maplibregl.Marker({element:el,anchor:'bottom-left'}).setLngLat([r.lon,r.lat]).addTo(map)}
@@ -688,18 +770,18 @@ async function loadReports(){
   renderReports();
 }
 const mk={};
-function renderReports(){
+function renderReports(skipZones){
   if(!map)return;
   reports=reports.filter(fresh);
-  const ids=new Set(reports.map(r=>r.id));
+  const vis=inView(reports,120),ids=new Set(vis.map(r=>r.id));
   for(const k in mk)if(!ids.has(k)){mk[k].remove();delete mk[k]}
-  for(const r of reports){
+  for(const r of vis){
     if(mk[r.id])continue;
     const el=document.createElement('button');el.className='pin';el.style.background=TYPES[r.type].c;el.innerHTML=ricon(r.type);el.setAttribute('aria-label',TYPES[r.type].n);
     el.addEventListener('click',e=>{e.stopPropagation();openPin(r.id)});
     mk[r.id]=new maplibregl.Marker({element:el,anchor:'bottom-left'}).setLngLat([r.lon,r.lat]).addTo(map);
   }
-  drawZones();
+  if(!skipZones)drawZones();
 }
 function circle(ll,r){const pts=[];for(let k=0;k<=28;k++){const a=k/28*2*Math.PI;pts.push([ll[0]+(r*Math.sin(a))/(111320*Math.cos(rad(ll[1]))),ll[1]+(r*Math.cos(a))/110540])}return pts}
 function drawZones(){const s=mapReady&&map.getSource('zones');if(!s)return;s.setData({type:'FeatureCollection',features:reports.filter(r=>set.avoid[r.type]).map(r=>({type:'Feature',properties:{c:TYPES[r.type].c},geometry:{type:'Polygon',coordinates:[circle([r.lon,r.lat],set.radius)]}}))})}
@@ -837,7 +919,7 @@ function stopNav(msg){
   stopDemo();$('#alert').classList.remove('show');
   clearRoute();
   if(map)map.easeTo({pitch:S.p3d?45:0,bearing:0,zoom:16,padding:{top:0,bottom:0,left:0,right:0},duration:700});
-  S.cz=null;S.pad=0;setTimeout(kick,720);
+  S.cz=null;S.pad=0;S.zoff=0;setTimeout(kick,720);
   if(t)toast(msg||L('Ride','Trajet')+`: ${dec((t.d/1000).toFixed(1))} km · `+L('top speed','vitesse max')+` ${Math.round(t.max)} km/h`);
   hud();
 }
@@ -1254,6 +1336,7 @@ document.addEventListener('click',async e=>{
     case 'editplace':closeSheet();PLSET=arg;go('map');$('#q').value='';$('#q').placeholder=arg==='home'?L('Your home address','Ton adresse'):arg==='work'?L('Work or school address','Adresse du travail ou de l’école'):L('Search a place','Cherche un endroit');quickPanel();setTimeout(()=>$('#q').focus(),300);break;
     case '3d':S.p3d=!S.p3d;LS.set('tn_3d',S.p3d);apply3D();if(map&&!(S.follow&&(S.nav||S.speed>1.4)))map.easeTo({pitch:S.p3d?45:0,duration:500});kick();break;
     case 'recenter':recenter();break;
+    case 'north':if(map)map.easeTo({bearing:0,duration:450});break;
     case 'startnav':startNav();break;
     case 'stop':stopNav();break;
     case 'cancel':clearRoute();break;
@@ -1292,6 +1375,6 @@ window.addEventListener('hashchange',fromHash);
 /* ================= START ================= */
 $('#vtop [data-act="feed:following"]').textContent=L('Following','Abonnements');
 applyMe();hud();showCard();startGPS();loadReports();initAuth();setTimeout(()=>loadMapData(),4000);setInterval(()=>loadMapData(),60e3);
-setInterval(loadReports,30000);
+setInterval(()=>{if(!document.hidden)loadReports()},30000);
 fromHash();
 }
