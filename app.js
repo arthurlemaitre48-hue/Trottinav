@@ -24,7 +24,7 @@ function trNode(r){
 if(FRL){trNode(document.body);new MutationObserver(ms=>{for(const m of ms){if(m.type==='characterData')trText(m.target);else m.addedNodes.forEach(trNode)}}).observe(document.body,{childList:true,subtree:true,characterData:true})}
 
 /* ---------- always the latest version ---------- */
-const APP_VERSION='9';
+const APP_VERSION='10';
 async function checkUpdate(){try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const v=String((await r.json()).version);if(v&&v!==APP_VERSION&&sessionStorage.getItem('tn_upd')!==v){sessionStorage.setItem('tn_upd',v);location.reload()}}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkUpdate()});
 setInterval(checkUpdate,10*60*1000);setTimeout(checkUpdate,3000);
@@ -114,7 +114,8 @@ function dist(a,b){const dLa=rad(b[1]-a[1]),dLo=rad(b[0]-a[0]);const h=Math.sin(
 function bearing(a,b){const y=Math.sin(rad(b[0]-a[0]))*Math.cos(rad(b[1]));const x=Math.cos(rad(a[1]))*Math.sin(rad(b[1]))-Math.sin(rad(a[1]))*Math.cos(rad(b[1]))*Math.cos(rad(b[0]-a[0]));return(deg(Math.atan2(y,x))+360)%360}
 const angDiff=(a,b)=>((b-a+540)%360)-180;
 const pad2=n=>String(n).padStart(2,'0');
-const fmtD=m=>m<1000?Math.max(0,Math.round(m/10)*10)+' m':(m/1000).toFixed(m<10000?1:0)+' km';
+const dec=x=>L(x,x.replace('.',','));
+const fmtD=m=>m<1000?Math.max(0,Math.round(m/10)*10)+' m':dec((m/1000).toFixed(m<10000?1:0))+' km';
 const fmtT=s=>{const m=Math.max(1,Math.round(s/60));return m<60?m+' min':Math.floor(m/60)+' h '+(m%60)+' min'};
 const clock=sec=>{const d=new Date(Date.now()+sec*1000);return pad2(d.getHours())+':'+pad2(d.getMinutes())};
 const fmtHM=d=>pad2(d.getHours())+':'+pad2(d.getMinutes());
@@ -368,7 +369,7 @@ function speedInfo(){
   const up=()=>{
     if(!$('#sd-v')){clearInterval(sdTimer);return}
     const n=(S.fixes||[]).filter(x=>Date.now()-x<10000).length;
-    $('#sd-v').textContent=(S.speed*3.6).toFixed(1);
+    $('#sd-v').textContent=dec((S.speed*3.6).toFixed(1));
     $('#sd-src').textContent=!S.pos?'Waiting for GPS':S.src==='sat'?'Satellite speed':'Calculated from position';
     $('#sd-hz').textContent=n>1?(n/10).toFixed(1)+L(' per second',' par seconde'):'–';
     $('#sd-acc').textContent=S.pos?'± '+Math.round(S.acc)+' m':'–';
@@ -682,10 +683,10 @@ function stopNav(msg){
   clearRoute();
   if(map)map.easeTo({pitch:S.p3d?45:0,bearing:0,zoom:16,padding:{top:0,bottom:0,left:0,right:0},duration:700});
   S.cz=null;S.pad=0;setTimeout(kick,720);
-  if(t)toast(msg||L('Ride','Trajet')+`: ${(t.d/1000).toFixed(1)} km · `+L('top speed','vitesse max')+` ${Math.round(t.max)} km/h`);
+  if(t)toast(msg||L('Ride','Trajet')+`: ${dec((t.d/1000).toFixed(1))} km · `+L('top speed','vitesse max')+` ${Math.round(t.max)} km/h`);
   hud();
 }
-function arrive(){const a=L('You\'ve arrived!','Tu es arrivé !');stopNav(S.trip?a+` ${(S.trip.d/1000).toFixed(1)} km · `+L('top speed','vitesse max')+` ${Math.round(S.trip.max)} km/h`:a)}
+function arrive(){const a=L('You\'ve arrived!','Tu es arrivé !');stopNav(S.trip?a+` ${dec((S.trip.d/1000).toFixed(1))} km · `+L('top speed','vitesse max')+` ${Math.round(S.trip.max)} km/h`:a)}
 
 /* demo ride: simulated GPS along the route, to test at home */
 function startDemo(){
