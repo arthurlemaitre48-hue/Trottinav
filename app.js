@@ -24,7 +24,7 @@ function trNode(r){
 if(FRL){trNode(document.body);new MutationObserver(ms=>{for(const m of ms){if(m.type==='characterData')trText(m.target);else m.addedNodes.forEach(trNode)}}).observe(document.body,{childList:true,subtree:true,characterData:true})}
 
 /* ---------- always the latest version ---------- */
-const APP_VERSION='12';
+const APP_VERSION='13';
 async function checkUpdate(){try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const v=String((await r.json()).version);if(v&&v!==APP_VERSION&&sessionStorage.getItem('tn_upd')!==v){sessionStorage.setItem('tn_upd',v);location.reload()}}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkUpdate()});
 setInterval(checkUpdate,10*60*1000);setTimeout(checkUpdate,3000);
@@ -240,6 +240,8 @@ if(window.maplibregl){
   map.addControl(new maplibregl.AttributionControl({compact:true}),'bottom-right');
   map.on('load',()=>{
     const lays=map.getStyle().layers;
+    // street and city names in the app language (Bruxelles / Brussels)
+    lays.filter(l=>l.type==='symbol').forEach(l=>{try{const tf=map.getLayoutProperty(l.id,'text-field');if(tf&&/name/.test(JSON.stringify(tf))&&!/ref|housenumber/.test(JSON.stringify(tf)))map.setLayoutProperty(l.id,'text-field',['coalesce',['get','name:'+LANG],['get','name:latin'],['get','name']])}catch(e){}});
     BLD=lays.filter(l=>l.type==='fill-extrusion').map(l=>l.id);
     if(!BLD.length){try{map.addLayer({id:'b3d',type:'fill-extrusion',source:'openmaptiles','source-layer':'building',minzoom:14.5,paint:{'fill-extrusion-color':'#dde1e6','fill-extrusion-height':['coalesce',['get','render_height'],8],'fill-extrusion-base':['coalesce',['get','render_min_height'],0],'fill-extrusion-opacity':.9}});BLD=['b3d']}catch(e){}}
     map.addSource('zones',{type:'geojson',data:EMPTY});
@@ -276,33 +278,149 @@ if(map){
 /* ---------- GPS: always on, Waze-style speed ---------- */
 function startGPS(){
   if(!('geolocation' in navigator)){toast('Location is not available on this device.');return}
+  motionStart();
   navigator.geolocation.watchPosition(onFix,e=>{if(S.demo)return;if(e.code===1)toast('Allow location access so TrottiNav can show your speed.');else{S.acc=99;$('#gpsw').classList.remove('hide')}},{enableHighAccuracy:true,maximumAge:0,timeout:15000});
+}
+/* ---------- speed engine ----------
+   Kalman filter on speed + acceleration. Satellite (Doppler) speed when the phone gives it,
+   otherwise speed from positions over a 1-4 s window. The motion sensor fills the gaps
+   between GPS fixes once it has learned how the phone is mounted. Shown 10 times a second. */
+const SP={v:0,a:0,P:[[4,0],[0,1]],t:0,hist:[],rej:0,dop0:0,
+  mo:{on:false,asked:false,acc:[0,0,0],n:0,sum:[0,0,0],cnt:0,g:null,w:[0,0,0],Rm:null,fit:0,samples:0,lastV:null,lastT:0},shown:0,disp:0};
+window.TNSP=SP;
+function spPredict(st,dt,u){
+  // state [v,a]; acceleration slowly returns to 0 unless the motion sensor says otherwise
+  const e=Math.exp(-dt/.7);let v=st.v+st.a*dt,a=st.a*e;
+  if(u!=null){a=a*.3+u*.7;v=st.v+a*dt}
+  const P=st.P,F=[[1,dt],[0,e]];
+  const FP=[[F[0][0]*P[0][0]+F[0][1]*P[1][0],F[0][0]*P[0][1]+F[0][1]*P[1][1]],[F[1][1]*P[1][0],F[1][1]*P[1][1]]];
+  const nP=[[FP[0][0]*F[0][0]+FP[0][1]*F[0][1]+.15*dt,FP[0][1]*F[1][1]],[FP[1][0]*F[0][0]+FP[1][1]*F[0][1],FP[1][1]*F[1][1]+2.5*dt]];
+  return {v:Math.max(0,v),a:Math.max(-4.5,Math.min(3.5,a)),P:nP}
+}
+function spUpdate(z,R){
+  const P=SP.P,S_=P[0][0]+R,K0=P[0][0]/S_,K1=P[1][0]/S_,y=z-SP.v;
+  SP.v=Math.max(0,SP.v+K0*y);SP.a=Math.max(-4.5,Math.min(3.5,SP.a+K1*y));
+  SP.P=[[(1-K0)*P[0][0],(1-K0)*P[0][1]],[P[1][0]-K1*P[0][0],P[1][1]-K1*P[0][1]]];
+}
+// speed from positions: 2-D Kalman filter on position + velocity (used when the phone gives no satellite speed)
+const PK={o:null,x:null,t:0};
+function pkAxis(){return {p:0,v:0,P:[[100,0],[0,25]]}}
+function posKF(ll,t,acc){
+  if(!PK.o||!PK.t||t-PK.t>8000){PK.o=ll;PK.x=[pkAxis(),pkAxis()];PK.t=t;PK.n=0}
+  const mx=(ll[0]-PK.o[0])*111320*Math.cos(PK.o[1]*Math.PI/180),my=(ll[1]-PK.o[1])*111320,dt=Math.max(0,(t-PK.t)/1000);PK.t=t;
+  const q=4,r=Math.pow(Math.max(2,acc*.5),2);
+  [mx,my].forEach((z,i)=>{const A=PK.x[i],P=A.P;
+    A.p+=A.v*dt;
+    const p00=P[0][0]+dt*(P[1][0]+P[0][1])+dt*dt*P[1][1]+q*dt*dt*dt/3,p01=P[0][1]+dt*P[1][1]+q*dt*dt/2,p11=P[1][1]+q*dt;
+    if(PK.n===0){A.p=z;A.v=0;A.P=[[r,0],[0,25]];return}
+    const S_=p00+r,k0=p00/S_,k1=p01/S_,y=z-A.p;
+    A.p+=k0*y;A.v+=k1*y;A.P=[[(1-k0)*p00,(1-k0)*p01],[p01-k1*p00,p11-k1*p01]]});
+  PK.n++;
+  const vx=PK.x[0].v,vy=PK.x[1].v,va=PK.x[0].P[1][1]+PK.x[1].P[1][1];
+  const sd=Math.sqrt(va/2),vr=Math.hypot(vx,vy),v=vr<Math.min(1.4,.6+.8*sd)?0:vr;
+  return PK.n<3?null:{v,sd}
 }
 function onFix(p,demo){
   if(S.demo&&!demo)return;
-  const c=p.coords,t=p.timestamp||Date.now(),ll=[c.longitude,c.latitude],acc=c.accuracy||50;
-  let v=(typeof c.speed==='number'&&isFinite(c.speed)&&c.speed>=0)?c.speed:null; // satellite (Doppler) speed, like Waze
-  S.src=v==null?'calc':'sat';
-  S.fixes=(S.fixes||[]).filter(x=>t-x<10000);S.fixes.push(t);
+  const c=p.coords,now=Date.now(),pt=p.timestamp||now,t=(pt>now-2500&&pt<=now+500)?Math.min(pt,now):now,ll=[c.longitude,c.latitude],acc=c.accuracy||50;
+  const dop=(typeof c.speed==='number'&&isFinite(c.speed)&&c.speed>=0)?c.speed:null; // satellite (Doppler) speed, like Waze
+  S.fixes=(S.fixes||[]).filter(x=>now-x<10000);S.fixes.push(now);
+  let d=0,dt=1;
   if(S.prev){
-    const dt=(t-S.prev.t)/1000,d=dist(S.prev.ll,ll);
+    dt=(t-S.prev.t)/1000;d=dist(S.prev.ll,ll);
     if(dt<=0)return;
-    if(d/dt>45&&acc>15)return; // ignore GPS jumps
-    if(v==null)v=(acc<30&&dt>=0.5)?d/dt:S.speed;
+    if(d/dt>45&&acc>15&&SP.rej<3){SP.rej++;return} // ignore GPS jumps (but never get stuck)
+    SP.rej=0;
     if(d>Math.max(3,acc*0.4))S.head=bearing(S.prev.ll,ll);
-    if(S.trip&&acc<35&&d<250){S.trip.d+=d;if(v>0.8)S.trip.mt+=dt}
+    if(S.trip&&acc<35&&d<250){S.trip.d+=d;if(SP.v>0.8)S.trip.mt+=dt}
   }
-  if(typeof c.heading==='number'&&isFinite(c.heading)&&(v||0)>1.4)S.head=c.heading;
-  v=v||0;if(v<0.3)v=0;
-  S.raw=v;
-  S.speed=S.src==='sat'?v:(v===0?(S.speed<1.5?0:S.speed*0.3):S.speed*0.5+v*0.5);
-  S.acc=acc;S.lastFix=Date.now();S.prev={ll,t};S.pos=ll;
-  if(S.trip)S.trip.max=Math.max(S.trip.max,S.speed*3.6);
+  const ps=posKF(ll,t,acc);
+  // pick the measurement
+  let z=null,R=1,src='calc';
+  if(dop!=null){
+    if(dop<.25&&ps&&ps.v>2.5&&ps.v>2*ps.sd){SP.dop0++}else SP.dop0=0;           // phone says 0 while clearly moving
+    if(SP.dop0===0){z=dop;const sd=.25+.006*acc+.02*dop;R=sd*sd;src='sat'}
+  }
+  if(z==null&&ps){z=ps.v;R=ps.sd*ps.sd;src='calc'}
+  // advance the filter to the fix time, then correct it
+  if(SP.t){const pr=spPredict(SP,Math.min(3,Math.max(0,(t-SP.t)/1000)),null);SP.v=pr.v;SP.a=pr.a;SP.P=pr.P}
+  SP.t=t;
+  if(z!=null&&src==='calc'){
+    const dtc=Math.max(.3,(t-(SP.tc||t-1000))/1000);SP.a=Math.max(-4.5,Math.min(3.5,SP.a*.5+.5*(z-SP.v)/dtc));SP.v=z;SP.P=[[R,0],[0,1]];SP.tc=t;
+    if(z<1&&SP.v<1){SP.v=0;SP.a=0}
+  }else if(z!=null){
+    spUpdate(z,R);
+    const still=(src==='sat'?z<.45:z<.7)&&(!ps||ps.v<1||ps.sd>2);
+    if(still&&SP.v<1.2){SP.v=0;SP.a=0}
+    motionLearn(src==='sat'?z:null,t);
+  }
+  S.src=src;S.raw=z==null?0:z;
+  if(typeof c.heading==='number'&&isFinite(c.heading)&&SP.v>1.4)S.head=c.heading;
+  S.speed=SP.v;
+  S.acc=acc;S.lastFix=now;S.prev={ll,t};S.pos=ll;
+  if(S.trip&&src==='sat')S.trip.max=Math.max(S.trip.max,Math.min(SP.v,dop||SP.v)*3.6);
+  else if(S.trip&&ps&&ps.sd<1)S.trip.max=Math.max(S.trip.max,SP.v*3.6);
   if(S.lastFix-S.saved>15000){S.saved=S.lastFix;LS.set('tn_last',ll)}
-  moveTo(ll);nav();checkAhead();fetchLimit();hud();
+  moveTo(ll);nav();checkAhead();fetchLimit();speedTick();
 }
-/* if fixes stop coming (you stopped), bring the speed down instead of freezing it */
-setInterval(()=>{if(S.lastFix&&Date.now()-S.lastFix>3000&&S.speed>0){S.speed=S.speed<1?0:S.speed*0.55;hud()}},1000);
+/* motion sensor: learns which way the phone faces from GPS speed changes, then predicts between fixes */
+function motionStart(){
+  const M=SP.mo;if(M.on||!('DeviceMotionEvent' in window))return;
+  const go=()=>{if(M.on)return;M.on=true;addEventListener('devicemotion',e=>{
+    const a=e.acceleration,g=e.accelerationIncludingGravity;if(!a||a.x==null)return;
+    M.acc=[a.x,a.y,a.z];M.sum[0]+=a.x;M.sum[1]+=a.y;M.sum[2]+=a.z;M.cnt++;
+    const u=M.w[0]*a.x+M.w[1]*a.y+M.w[2]*a.z;M.u=(M.u||0)*.88+u*.12; // smoothed forward acceleration
+    if(g&&g.x!=null){const n=Math.hypot(g.x,g.y,g.z)||1,gv=[g.x/n,g.y/n,g.z/n];
+      if(!M.g)M.g=gv;else{const dot=M.g[0]*gv[0]+M.g[1]*gv[1]+M.g[2]*gv[2];
+        if(dot<.9){M.w=[0,0,0];M.Rm=null;M.fit=0;M.samples=0}            // phone moved in the mount or hand: learn again
+        M.g=[M.g[0]*.98+gv[0]*.02,M.g[1]*.98+gv[1]*.02,M.g[2]*.98+gv[2]*.02]}}
+  },{passive:true})};
+  if(typeof DeviceMotionEvent.requestPermission==='function'){
+    if(M.asking)return;M.asking=true; // iPhone: needs a tap, so this is tried again on Start
+    DeviceMotionEvent.requestPermission().then(r=>{M.asking=false;if(r==='granted')go()}).catch(()=>{M.asking=false});
+  }else go();
+}
+function motionLearn(vSat,t){
+  const M=SP.mo;if(!M.on)return;
+  const m=M.cnt?[M.sum[0]/M.cnt,M.sum[1]/M.cnt,M.sum[2]/M.cnt]:null;M.sum=[0,0,0];M.cnt=0;
+  if(vSat==null||M.lastV==null||!m){M.lastV=vSat;M.lastT=t;return}
+  const dt=(t-M.lastT)/1000,ag=(vSat-M.lastV)/dt;M.lastV=vSat;M.lastT=t;
+  if(dt<.5||dt>2.5||Math.abs(ag)>5)return;
+  const mm=Math.hypot(m[0],m[1],m[2]);if(Math.abs(ag)<.2&&mm<.25){M.fit=M.fit*.97+.03*(Math.abs(M.w[0]*m[0]+M.w[1]*m[1]+M.w[2]*m[2])<.3?1:0);return} // cruising: nothing to learn
+  // recursive least squares: ag ≈ w·m
+  if(!M.Rm)M.Rm=[[50,0,0],[0,50,0],[0,0,50]];
+  const P=M.Rm,Pm=[0,1,2].map(i=>P[i][0]*m[0]+P[i][1]*m[1]+P[i][2]*m[2]),den=.995+m[0]*Pm[0]+m[1]*Pm[1]+m[2]*Pm[2],k=Pm.map(x=>x/den);
+  const pred=M.w[0]*m[0]+M.w[1]*m[1]+M.w[2]*m[2],err=ag-pred;
+  M.w=M.w.map((w,i)=>w+k[i]*err);
+  M.Rm=[0,1,2].map(i=>[0,1,2].map(j=>(P[i][j]-k[i]*Pm[j])/.995));
+  M.samples++;
+  // fit quality: how well the sensor explained the change (smoothed)
+  const ok=Math.abs(ag)>.15?1-Math.min(1,Math.abs(err)/Math.max(.3,Math.abs(ag))):(Math.abs(err)<.3?1:0);
+  M.fit=M.fit*.85+ok*.15;
+}
+function motionAccel(){
+  const M=SP.mo;if(!M.on||M.samples<8||M.fit<.55)return null;
+  return Math.max(-4,Math.min(3,M.u||0))
+}
+/* live speed, 10 times a second: predicts between GPS fixes so the number moves smoothly and without lag */
+function liveSpeed(){
+  if(!SP.t)return 0;
+  const age=(Date.now()-SP.t)/1000;
+  if(S.lastFix&&Date.now()-S.lastFix>3000){ // fixes stopped (stopped riding, tunnel): bring it down instead of freezing
+    const k=Math.pow(.55,(Date.now()-S.lastFix-3000)/1000);return SP.v*k<.3?0:SP.v*k}
+  const pr=spPredict(SP,Math.min(1.5,Math.max(0,age)),motionAccel());
+  // never run far ahead of the last measurement
+  const lead=motionAccel()!=null?1.4:.7;
+  return Math.max(0,Math.min(pr.v,SP.v+lead),SP.v-lead*1.5)
+}
+function speedTick(){
+  const v=liveSpeed();
+  SP.disp=SP.disp+(v-SP.disp)*.55;if(v<.55&&SP.disp<.6)SP.disp=v<.3?0:SP.disp*.5;
+  const shownV=SP.disp<.55?0:SP.disp;
+  S.vNow=shownV;
+  if(Math.round(shownV*3.6)!==SP.shown||S.over!==(!!S.lim&&shownV*3.6>S.lim+2)){SP.shown=Math.round(shownV*3.6);hud()}
+}
+setInterval(()=>{if(SP.t&&!document.hidden){speedTick();if(S.lastFix&&Date.now()-S.lastFix>3000)S.speed=SP.disp}},100);
 
 /* smooth movement between GPS fixes */
 let anim=null,raf=0;
@@ -350,7 +468,7 @@ let wakeBusy=false;
 async function wake(){if(wakeBusy||S.wake||!navigator.wakeLock||document.visibilityState!=='visible')return;wakeBusy=true;try{S.wake=await navigator.wakeLock.request('screen');S.wake.addEventListener('release',()=>{S.wake=null})}catch(e){}wakeBusy=false}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){if(S.nav)wake();kick()}});
 function hud(){
-  const k=S.speed*3.6,lim=S.lim,over=!!lim&&k>lim+2;
+  const k=(S.vNow??S.speed)*3.6,lim=S.lim,over=!!lim&&k>lim+2;
   $('#spv').textContent=Math.round(k);
   $('#speed').classList.toggle('fast',over);
   const lv=$('#limv');lv.textContent=lim||'';lv.classList.toggle('hide',!lim);
@@ -363,19 +481,22 @@ function hud(){
 /* ---------- live GPS details ---------- */
 let sdTimer=0;
 function speedInfo(){
-  sheet(`<h2>Speed</h2><div class="sdbig"><b id="sd-v">0.0</b><span>km/h</span></div>
-  <div class="sdgrid"><div><span>Source</span><b id="sd-src">–</b></div><div><span>GPS updates</span><b id="sd-hz">–</b></div><div><span>Accuracy</span><b id="sd-acc">–</b></div><div><span>Last update</span><b id="sd-age">–</b></div></div>
-  <p class="hint" style="padding:0">Phones receive a new satellite reading about once per second. No phone can go faster, Waze included. For the most accurate speed, ride outside with a clear view of the sky and keep the screen on.</p>`);
+  const needAsk=typeof window.DeviceMotionEvent!=='undefined'&&typeof DeviceMotionEvent.requestPermission==='function'&&!SP.mo.on&&/iPhone|iPad|Macintosh/.test(navigator.userAgent);
+  sheet(`<h2>${L('Speed','Vitesse')}</h2><div class="sdbig"><b id="sd-v">0.0</b><span>km/h</span></div>
+  <div class="sdgrid"><div><span>${L('Source','Source')}</span><b id="sd-src">–</b></div><div><span>${L('GPS updates','Mises à jour GPS')}</span><b id="sd-hz">–</b></div><div><span>${L('Accuracy','Précision')}</span><b id="sd-acc">–</b></div><div><span>${L('Last GPS fix','Dernier signal GPS')}</span><b id="sd-age">–</b></div><div><span>${L('Motion sensor','Capteur de mouvement')}</span><b id="sd-mo">–</b></div><div><span>${L('Screen refresh','Affichage')}</span><b>${L('10 per second','10 par seconde')}</b></div></div>
+  ${needAsk?`<button class="btn" data-act="motion" style="width:100%;margin:6px 0 10px">${L('Use the motion sensor','Utiliser le capteur de mouvement')}</button>`:''}
+  <p class="hint" style="padding:0">${L('Your speed comes from the satellites (like Waze) and is filtered to remove GPS noise. Between satellite readings, TrottiNav predicts your speed 10 times per second, and uses the motion sensor once it has learned how your phone is mounted. For the best result, mount the phone on the handlebar and ride with a clear view of the sky.','Ta vitesse vient des satellites (comme Waze) et elle est filtrée pour enlever le bruit du GPS. Entre deux signaux, TrottiNav calcule ta vitesse 10 fois par seconde, et utilise le capteur de mouvement dès qu’il a appris comment ton téléphone est fixé. Pour le meilleur résultat, fixe le téléphone au guidon et roule à ciel ouvert.')}</p>`);
   const up=()=>{
     if(!$('#sd-v')){clearInterval(sdTimer);return}
-    const n=(S.fixes||[]).filter(x=>Date.now()-x<10000).length;
-    $('#sd-v').textContent=dec((S.speed*3.6).toFixed(1));
-    $('#sd-src').textContent=!S.pos?'Waiting for GPS':S.src==='sat'?'Satellite speed':'Calculated from position';
-    $('#sd-hz').textContent=n>1?(n/10).toFixed(1)+L(' per second',' par seconde'):'–';
+    const n=(S.fixes||[]).filter(x=>Date.now()-x<10000).length,M=SP.mo;
+    $('#sd-v').textContent=dec(((S.vNow??S.speed)*3.6).toFixed(1));
+    $('#sd-src').textContent=!S.pos?L('Waiting for GPS','En attente du GPS'):S.src==='sat'?L('Satellite speed','Vitesse satellite'):L('From positions','Calculée (positions)');
+    $('#sd-hz').textContent=n>1?dec((n/10).toFixed(1))+L(' per second',' par seconde'):'–';
     $('#sd-acc').textContent=S.pos?'± '+Math.round(S.acc)+' m':'–';
-    $('#sd-age').textContent=S.lastFix?(a=>L(a+' s ago','il y a '+a+' s'))(((Date.now()-S.lastFix)/1000).toFixed(1)):'–';
+    $('#sd-age').textContent=S.lastFix?(a=>L(a+' s ago','il y a '+a+' s'))(dec(((Date.now()-S.lastFix)/1000).toFixed(1))):'–';
+    $('#sd-mo').textContent=!M.on?L('Off','Désactivé'):motionAccel()!=null?L('Active','Actif'):L('Learning…','Apprentissage…');
   };
-  clearInterval(sdTimer);sdTimer=setInterval(up,200);up();
+  clearInterval(sdTimer);sdTimer=setInterval(up,100);up();
 }
 
 /* ---------- road speed limits (OpenStreetMap) ---------- */
@@ -475,7 +596,7 @@ async function search(q){
   const r=await geocode(q);
   if($('#q').value.trim()!==q)return;
   if(r==null){box.innerHTML=locH.join('');toast('Search isn\'t reachable right now. Check your connection.');return}
-  RES=[...loc,...r];
+  RES=[...loc,...r.filter(x=>!loc.some(l=>dist(l.ll,x.ll)<80))];
   box.innerHTML=RES.length?RES.map((x,i)=>i<loc.length?`<button data-act="pick" data-i="${i}">${pi(x.tag,x.tag==='home'?'#1A73E8':x.tag==='work'?'#7B61FF':x.tag==='star'?'#F29900':'#80868B')}<span><b>${esc(x.name)}</b><small>${esc(x.sub||'')}</small></span></button>`:
     `<div class="rrow"><button data-act="pick" data-i="${i}">${ico('pin')}<span><b>${esc(x.name)}</b><small>${esc(x.sub)}${x.km!=null?' · '+fmtD(x.km*1000):''}</small></span></button><button class="ib star" data-act="star" data-i="${i}" aria-label="${L('Save place','Enregistrer')}">${pi('star')}</button></div>`).join(''):`<button disabled><span><small>${L('No places found. Try another spelling or add the city.','Aucun endroit trouvé. Essaie une autre orthographe ou ajoute la ville.')}</small></span></button>`;
 }
@@ -670,6 +791,7 @@ function showAlert(r,dd){
   clearTimeout(at);at=setTimeout(()=>$('#alert').classList.remove('show'),9000);
 }
 function startNav(){
+  motionStart();
   if(!S.route)return;
   S.nav=true;S.follow=true;$('#recenter').classList.add('hide');
   S.trip={d:0,max:0,mt:0};S.alerted=new Set(reports.filter(r=>S.pos&&dist(S.pos,[r.lon,r.lat])<30).map(r=>r.id));
@@ -697,7 +819,7 @@ function startDemo(){
   S.demo={d:0,t:0,timer:0};S.prev=null;S.idx=0;
   const tick=()=>{
     const r=S.route;if(!r||!S.demo)return;
-    S.demo.t++;const v=(22+6*Math.sin(S.demo.t/7)+Math.random()*2)/3.6;
+    S.demo.t++;const v=(19+4*Math.sin(S.demo.t/7)+Math.random()*1.5)/3.6;
     S.demo.d=Math.min(r.total,S.demo.d+v);
     const a=pointAt(r,S.demo.d),b=pointAt(r,Math.min(r.total,S.demo.d+10));
     onFix({coords:{longitude:a[0],latitude:a[1],accuracy:5,speed:v,heading:dist(a,b)>1?bearing(a,b):S.head},timestamp:Date.now()},true);
@@ -1086,6 +1208,7 @@ document.addEventListener('click',async e=>{
     case 'authclose':$('#auth').classList.add('hide');break;
     case 'settings':openSettings();break;
     case 'speedinfo':speedInfo();break;
+    case 'motion':motionStart();setTimeout(speedInfo,600);break;
     case 'report':openReport();break;
     case 'rep':addReport(arg);break;
     case 'pin':closeSheet();confirmRep(pinId,arg==='yes');break;
