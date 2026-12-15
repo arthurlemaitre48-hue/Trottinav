@@ -24,7 +24,7 @@ function trNode(r){
 if(FRL){trNode(document.body);new MutationObserver(ms=>{for(const m of ms){if(m.type==='characterData')trText(m.target);else m.addedNodes.forEach(trNode)}}).observe(document.body,{childList:true,subtree:true,characterData:true})}
 
 /* ---------- always the latest version ---------- */
-const APP_VERSION='15';
+const APP_VERSION='16';
 async function checkUpdate(){try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const v=String((await r.json()).version);if(v&&v!==APP_VERSION&&sessionStorage.getItem('tn_upd')!==v){sessionStorage.setItem('tn_upd',v);location.reload()}}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkUpdate()});
 setInterval(checkUpdate,10*60*1000);setTimeout(checkUpdate,3000);
@@ -416,12 +416,12 @@ function liveSpeed(){
 }
 function speedTick(){
   const v=liveSpeed();
-  SP.disp=SP.disp+(v-SP.disp)*.55;if(v<.55&&SP.disp<.6)SP.disp=v<.3?0:SP.disp*.5;
+  SP.disp=SP.disp+(v-SP.disp)*.15;if(v<.55&&SP.disp<.6)SP.disp=v<.3?0:SP.disp*.5;
   const shownV=SP.disp<.55?0:SP.disp;
   S.vNow=shownV;
   if(Math.round(shownV*3.6)!==SP.shown||S.over!==(!!S.lim&&shownV*3.6>S.lim+2)){SP.shown=Math.round(shownV*3.6);hud()}
 }
-setInterval(()=>{if(SP.t&&!document.hidden){speedTick();if(S.lastFix&&Date.now()-S.lastFix>3000)S.speed=SP.disp}},100);
+setInterval(()=>{if(SP.t&&!document.hidden){speedTick();if(S.lastFix&&Date.now()-S.lastFix>3000)S.speed=SP.disp}},20); // 50 times per second
 
 /* compass: turn the phone and the scooter on the map turns with it (iPhone + Android) */
 const CP={on:false,asking:false,h:null,t:0};
@@ -515,9 +515,9 @@ let sdTimer=0;
 function speedInfo(){
   const needAsk=typeof window.DeviceMotionEvent!=='undefined'&&typeof DeviceMotionEvent.requestPermission==='function'&&!SP.mo.on&&/iPhone|iPad|Macintosh/.test(navigator.userAgent);
   sheet(`<h2>${L('Speed','Vitesse')}</h2><div class="sdbig"><b id="sd-v">0.0</b><span>km/h</span></div>
-  <div class="sdgrid"><div><span>${L('Source','Source')}</span><b id="sd-src">–</b></div><div><span>${L('GPS updates','Mises à jour GPS')}</span><b id="sd-hz">–</b></div><div><span>${L('Accuracy','Précision')}</span><b id="sd-acc">–</b></div><div><span>${L('Last GPS fix','Dernier signal GPS')}</span><b id="sd-age">–</b></div><div><span>${L('Motion sensor','Capteur de mouvement')}</span><b id="sd-mo">–</b></div><div><span>${L('Screen refresh','Affichage')}</span><b>${L('10 per second','10 par seconde')}</b></div></div>
+  <div class="sdgrid"><div><span>${L('Source','Source')}</span><b id="sd-src">–</b></div><div><span>${L('GPS updates','Mises à jour GPS')}</span><b id="sd-hz">–</b></div><div><span>${L('Accuracy','Précision')}</span><b id="sd-acc">–</b></div><div><span>${L('Last GPS fix','Dernier signal GPS')}</span><b id="sd-age">–</b></div><div><span>${L('Motion sensor','Capteur de mouvement')}</span><b id="sd-mo">–</b></div><div><span>${L('Screen refresh','Affichage')}</span><b>${L('50 per second','50 par seconde')}</b></div></div>
   ${needAsk?`<button class="btn" data-act="motion" style="width:100%;margin:6px 0 10px">${L('Use the motion sensor','Utiliser le capteur de mouvement')}</button>`:''}
-  <p class="hint" style="padding:0">${L('Your speed comes from the satellites (like Waze) and is filtered to remove GPS noise. Between satellite readings, TrottiNav predicts your speed 10 times per second, and uses the motion sensor once it has learned how your phone is mounted. For the best result, mount the phone on the handlebar and ride with a clear view of the sky.','Ta vitesse vient des satellites (comme Waze) et elle est filtrée pour enlever le bruit du GPS. Entre deux signaux, TrottiNav calcule ta vitesse 10 fois par seconde, et utilise le capteur de mouvement dès qu’il a appris comment ton téléphone est fixé. Pour le meilleur résultat, fixe le téléphone au guidon et roule à ciel ouvert.')}</p>`);
+  <p class="hint" style="padding:0">${L('Your speed comes from the satellites (like Waze) and is filtered to remove GPS noise. Between satellite readings, TrottiNav predicts your speed 50 times per second, and uses the motion sensor once it has learned how your phone is mounted. For the best result, mount the phone on the handlebar and ride with a clear view of the sky.','Ta vitesse vient des satellites (comme Waze) et elle est filtrée pour enlever le bruit du GPS. Entre deux signaux, TrottiNav calcule ta vitesse 50 fois par seconde, et utilise le capteur de mouvement dès qu’il a appris comment ton téléphone est fixé. Pour le meilleur résultat, fixe le téléphone au guidon et roule à ciel ouvert.')}</p>`);
   const up=()=>{
     if(!$('#sd-v')){clearInterval(sdTimer);return}
     const n=(S.fixes||[]).filter(x=>Date.now()-x<10000).length,M=SP.mo;
@@ -528,7 +528,7 @@ function speedInfo(){
     $('#sd-age').textContent=S.lastFix?(a=>L(a+' s ago','il y a '+a+' s'))(dec(((Date.now()-S.lastFix)/1000).toFixed(1))):'–';
     $('#sd-mo').textContent=!M.on?L('Off','Désactivé'):motionAccel()!=null?L('Active','Actif'):L('Learning…','Apprentissage…');
   };
-  clearInterval(sdTimer);sdTimer=setInterval(up,100);up();
+  clearInterval(sdTimer);sdTimer=setInterval(up,20);up();
 }
 
 /* ---------- road speed limits (OpenStreetMap) ---------- */
