@@ -1,5 +1,5 @@
-const SHELL='tn-shell-v10',TILES='tn-tiles-v2',MAX_TILES=2500;
-const FILES=['./','./index.html','./app.js?v=11','./config.js?v=11','./manifest.json','./icon-192.png','./icon-512.png',
+const SHELL='tn-shell-v11',TILES='tn-tiles-v2',MAX_TILES=2500;
+const FILES=['./','./index.html','./app.js?v=12','./config.js?v=12','./manifest.json','./icon-192.png','./icon-512.png',
   'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js','https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css',
   'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(SHELL).then(c=>Promise.all(FILES.map(f=>c.add(f).catch(()=>{})))));self.skipWaiting()});

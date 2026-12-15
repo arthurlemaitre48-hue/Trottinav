@@ -24,7 +24,7 @@ function trNode(r){
 if(FRL){trNode(document.body);new MutationObserver(ms=>{for(const m of ms){if(m.type==='characterData')trText(m.target);else m.addedNodes.forEach(trNode)}}).observe(document.body,{childList:true,subtree:true,characterData:true})}
 
 /* ---------- always the latest version ---------- */
-const APP_VERSION='11';
+const APP_VERSION='12';
 async function checkUpdate(){try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const v=String((await r.json()).version);if(v&&v!==APP_VERSION&&sessionStorage.getItem('tn_upd')!==v){sessionStorage.setItem('tn_upd',v);location.reload()}}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkUpdate()});
 setInterval(checkUpdate,10*60*1000);setTimeout(checkUpdate,3000);
@@ -559,7 +559,7 @@ async function addReport(type){
   if(sb){const {data,error}=await sb.from('reports').insert(r).select().single();if(error){toast('Report not sent. Try again.');return}reports.push(normRep(data))}
   else{reports.push({...r,id:Date.now().toString(36),t:Date.now(),up:1});LS.set('tn_reports',reports)}
   const last=reports[reports.length-1];S.alerted.add(last.id);
-  renderReports();vibrate(60);toast(TYPES[type].n+L(' reported. Thanks!',' signalé. Merci !'));
+  renderReports();vibrate(60);toast(L(TYPES[type].n+' reported. Thanks!','Signalé\u202f: '+TYPES[type].n+'. Merci\u202f!'));
 }
 async function confirmRep(id,still){
   const r=reports.find(x=>x.id===id);if(!r)return;
@@ -641,7 +641,7 @@ function nav(){
   const t=r.turns.find(t=>t.at>done+3);
   if(t){$('#turn-a').style.transform=`rotate(${Math.max(-150,Math.min(150,t.a))}deg)`;$('#turn-d').textContent=fmtD(t.at-done);$('#turn-t').textContent=turnText(t.a)}
   else{$('#turn-a').style.transform='none';$('#turn-d').textContent=fmtD(rem);$('#turn-t').textContent=L('Arrive at ','Arrivée : ')+S.dest.name}
-  const secs=rem/(Math.max(S.speed*3.6,15)/3.6);
+  const secs=rem/(Math.min(25,Math.max(S.speed*3.6,15))/3.6);
   const e=$('#c-eta');if(e){e.textContent=fmtT(secs);$('#c-rem').textContent=fmtD(rem)+L(' · arrive ',' · arrivée ')+clock(secs)}
   if(n.d>45&&S.acc<35)S.off++;else S.off=0;
   if(S.off>=3&&!S.demo&&Date.now()-S.lastReroute>20000){S.lastReroute=Date.now();S.off=0;toast('Rerouting…');findRoute(true)}
