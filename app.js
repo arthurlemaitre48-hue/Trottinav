@@ -24,7 +24,7 @@ function trNode(r){
 if(FRL){trNode(document.body);new MutationObserver(ms=>{for(const m of ms){if(m.type==='characterData')trText(m.target);else m.addedNodes.forEach(trNode)}}).observe(document.body,{childList:true,subtree:true,characterData:true})}
 
 /* ---------- always the latest version ---------- */
-const APP_VERSION='13';
+const APP_VERSION='14';
 async function checkUpdate(){try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const v=String((await r.json()).version);if(v&&v!==APP_VERSION&&sessionStorage.getItem('tn_upd')!==v){sessionStorage.setItem('tn_upd',v);location.reload()}}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkUpdate()});
 setInterval(checkUpdate,10*60*1000);setTimeout(checkUpdate,3000);
@@ -278,7 +278,7 @@ if(map){
 /* ---------- GPS: always on, Waze-style speed ---------- */
 function startGPS(){
   if(!('geolocation' in navigator)){toast('Location is not available on this device.');return}
-  motionStart();
+  motionStart();compassStart();
   navigator.geolocation.watchPosition(onFix,e=>{if(S.demo)return;if(e.code===1)toast('Allow location access so TrottiNav can show your speed.');else{S.acc=99;$('#gpsw').classList.remove('hide')}},{enableHighAccuracy:true,maximumAge:0,timeout:15000});
 }
 /* ---------- speed engine ----------
@@ -331,7 +331,7 @@ function onFix(p,demo){
     if(dt<=0)return;
     if(d/dt>45&&acc>15&&SP.rej<3){SP.rej++;return} // ignore GPS jumps (but never get stuck)
     SP.rej=0;
-    if(d>Math.max(3,acc*0.4))S.head=bearing(S.prev.ll,ll);
+    if(d>Math.max(3,acc*0.4)&&!useCompass())S.head=bearing(S.prev.ll,ll);
     if(S.trip&&acc<35&&d<250){S.trip.d+=d;if(SP.v>0.8)S.trip.mt+=dt}
   }
   const ps=posKF(ll,t,acc);
@@ -356,6 +356,7 @@ function onFix(p,demo){
   }
   S.src=src;S.raw=z==null?0:z;
   if(typeof c.heading==='number'&&isFinite(c.heading)&&SP.v>1.4)S.head=c.heading;
+  if(useCompass())S.head=CP.h;
   S.speed=SP.v;
   S.acc=acc;S.lastFix=now;S.prev={ll,t};S.pos=ll;
   if(S.trip&&src==='sat')S.trip.max=Math.max(S.trip.max,Math.min(SP.v,dop||SP.v)*3.6);
@@ -421,6 +422,25 @@ function speedTick(){
   if(Math.round(shownV*3.6)!==SP.shown||S.over!==(!!S.lim&&shownV*3.6>S.lim+2)){SP.shown=Math.round(shownV*3.6);hud()}
 }
 setInterval(()=>{if(SP.t&&!document.hidden){speedTick();if(S.lastFix&&Date.now()-S.lastFix>3000)S.speed=SP.disp}},100);
+
+/* compass: turn the phone and the scooter on the map turns with it (iPhone + Android) */
+const CP={on:false,asking:false,h:null,t:0};
+function compassStart(){
+  if(CP.on||!('DeviceOrientationEvent' in window))return;
+  const scr=()=>((screen.orientation&&screen.orientation.angle)||window.orientation||0);
+  const set=h=>{if(h==null||!isFinite(h))return;h=(h+scr()+360)%360;CP.h=CP.h==null?h:(CP.h+angDiff(CP.h,h)*.35+360)%360;CP.t=Date.now();
+    if(useCompass()){S.head=CP.h;kick()}};
+  const go=()=>{if(CP.on)return;CP.on=true;
+    if('ondeviceorientationabsolute' in window)addEventListener('deviceorientationabsolute',e=>{if(e.alpha!=null)set(360-e.alpha)},{passive:true});
+    else addEventListener('deviceorientation',e=>{if(e.webkitCompassHeading!=null)set(e.webkitCompassHeading);else if(e.absolute&&e.alpha!=null)set(360-e.alpha)},{passive:true})};
+  if(typeof DeviceOrientationEvent.requestPermission==='function'){
+    if(CP.asking)return;CP.asking=true; // iPhone: needs a tap
+    DeviceOrientationEvent.requestPermission().then(r=>{CP.asking=false;if(r==='granted')go()}).catch(()=>{CP.asking=false});
+  }else go();
+}
+// compass when you're standing or going slowly; GPS direction when riding (more reliable at speed)
+function useCompass(){return CP.h!=null&&Date.now()-CP.t<2000&&(S.vNow??S.speed)<2.2}
+addEventListener('pointerdown',()=>{if(!CP.on)compassStart();if(!SP.mo.on)motionStart()},{passive:true});
 
 /* smooth movement between GPS fixes */
 let anim=null,raf=0;
